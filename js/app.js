@@ -29,6 +29,11 @@
   }
 
   /* ---------- Toast Notifications ---------- */
+  function clearAllToasts() {
+    var container = $('toastContainer');
+    if (container) container.innerHTML = '';
+  }
+
   function showToast(message, type, durationMs) {
     var container = $('toastContainer');
     if (!container) return;
@@ -36,10 +41,10 @@
     toast.className = 'toast' + (type ? ' is-' + type : '');
     toast.textContent = message;
     container.appendChild(toast);
-    var delay = durationMs || (type === 'error' ? 5500 : 3000);
+    var delay = durationMs || 3000;
     setTimeout(function () {
       toast.style.opacity = '0';
-      toast.style.transform = 'translateY(8px)';
+      toast.style.transform = 'translateY(-8px)';
       toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
       setTimeout(function () {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
@@ -48,7 +53,7 @@
   }
 
   function showStorageErrorToast() {
-    showToast(STORAGE_FAIL_MSG, 'error', 6500);
+    showToast(STORAGE_FAIL_MSG, 'error', 3000);
   }
 
   /* ---------- Interactive Quick-Save Toast (Undo + 1-Tap Category Chips) ---------- */
@@ -71,7 +76,7 @@
     function dismissToast() {
       if (timerId) clearTimeout(timerId);
       toast.style.opacity = '0';
-      toast.style.transform = 'translateY(8px)';
+      toast.style.transform = 'translateY(-8px)';
       toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
       setTimeout(function () {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
@@ -80,7 +85,7 @@
 
     function scheduleDismiss() {
       if (timerId) clearTimeout(timerId);
-      timerId = setTimeout(dismissToast, 7500);
+      timerId = setTimeout(dismissToast, 6000);
     }
 
     function buildSummaryText() {
@@ -483,6 +488,7 @@
     var exp = Store.getExpenseById(expId);
     if (!exp) return;
 
+    clearAllToasts();
     var label = exp.note ? ('"' + exp.note + '"') : exp.category;
     $('confirmTitle').textContent = 'مسح المصروف';
     $('confirmExtraInputWrap').hidden = true;
@@ -717,6 +723,7 @@
   }
 
   function openClearAllConfirm() {
+    clearAllToasts();
     var stats = Store.getStorageStats();
     $('confirmTitle').textContent = 'تحذير: مسح كل البيانات';
     $('confirmMessage').textContent =

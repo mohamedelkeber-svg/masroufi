@@ -1,7 +1,5 @@
-/* =========================================================
-   Masroufi — Offline Service Worker (Versioned Cache)
-   ========================================================= */
-var CACHE_NAME = 'masroufi-cache-v2';
+// Bump this number on every update, or phones keep the old version
+var CACHE_NAME = 'masroufi-cache-v3';
 
 var CORE_ASSETS = [
   './',
@@ -51,6 +49,39 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  var pathname = url.pathname.toLowerCase();
+  var isNetworkFirst =
+    req.mode === 'navigate' ||
+    pathname.endsWith('/') ||
+    pathname.endsWith('/index.html') ||
+    pathname.endsWith('.js') ||
+    pathname.endsWith('.css');
+
+  if (isNetworkFirst) {
+    // Network-first for HTML, JS, and CSS so phones get updates on the next open
+    event.respondWith(
+      fetch(req).then(function (networkRes) {
+        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
+          var copy = networkRes.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(req, copy);
+          });
+        }
+        return networkRes;
+      }).catch(function () {
+        return caches.match(req).then(function (cached) {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+          return undefined;
+        });
+      })
+    );
+    return;
+  }
+
+  // Cache-first for static assets (icons, manifest)
   event.respondWith(
     caches.match(req).then(function (cached) {
       if (cached) return cached;
@@ -62,11 +93,6 @@ self.addEventListener('fetch', function (event) {
           });
         }
         return networkRes;
-      }).catch(function () {
-        if (req.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return undefined;
       });
     })
   );

@@ -169,10 +169,25 @@
     'le': true
   };
 
+  var FILLER_VERBS = {
+    'دفعت': true,
+    'صرفت': true,
+    'اشتريت': true,
+    'جبت': true,
+    'حطيت': true,
+    'خدت': true
+  };
+
+  var PURCHASE_VERBS = {
+    'اشتريت': true,
+    'جبت': true
+  };
+
   var STOP_WORDS = {
     'في': true, 'من': true, 'الي': true, 'علي': true, 'عن': true, 'مع': true,
     'عند': true, 'ب': true, 'و': true, 'او': true, 'ده': true, 'دي': true,
     'اللي': true, 'كان': true, 'تم': true, 'دفع': true, 'دفعت': true,
+    'صرفت': true, 'حطيت': true, 'خدت': true,
     'جبت': true, 'اشتريت': true, 'مصروف': true, 'مصاريف': true, 'حاجه': true,
     'شويه': true, 'كيلو': true, 'علبه': true, 'كوبايه': true
   };
@@ -181,28 +196,28 @@
   var CATEGORY_KEYWORDS = [
     {
       category: 'مواصلات',
-      phrases: ['سواق اوبر', 'كارت مترو', 'تذكره مترو', 'صيانه عربيه', 'غسيل عربيه'],
+      phrases: ['سواق اوبر', 'كارت مترو', 'تذكره مترو', 'اشتراك مترو', 'تصليح عربيه', 'صيانه عربيه', 'غسيل عربيه'],
       words: [
         'اوبر', 'كريم', 'ديدي', 'اندرايف', 'تاكسي', 'ميكروباص', 'مترو',
         'اتوبيس', 'مواصلات', 'بنزين', 'سولار', 'تفويله', 'تفويل', 'جراج',
-        'ركنه', 'كارته', 'قطار', 'قطر', 'توصيله', 'مشوار', 'موقف', 'توكتوك', 'توك توك'
+        'ركنه', 'زيت', 'كارته', 'قطار', 'قطر', 'توصيله', 'مشوار', 'موقف', 'توكتوك', 'توك توك'
       ]
     },
     {
       category: 'أكل',
-      phrases: ['سوبر ماركت', 'هايبر ماركت', 'اكل بيت', 'دليفري اكل', 'شاي بلبن', 'فول وطعميه'],
+      phrases: ['سوبر ماركت', 'هايبر ماركت', 'اكل بيت', 'دليفري اكل', 'شاي بلبن', 'فول وطعميه', 'ايس كريم', 'زيت اكل', 'زيت طعام'],
       words: [
         'غدا', 'غداء', 'فطار', 'افطار', 'عشا', 'عشاء', 'اكل', 'قهوه',
-        'كافيه', 'شاي', 'عصير', 'مطعم', 'سوبرماركت', 'هايبر', 'خضار',
+        'شاي', 'عصير', 'مطعم', 'سوبرماركت', 'هايبر', 'خضار',
         'فاكهه', 'لحمه', 'فراخ', 'سمك', 'عيش', 'فرن', 'مخبز', 'حلويات',
         'دليفري', 'طلبات', 'بيتزا', 'كشري', 'فول', 'طعميه', 'شاورما',
         'برجر', 'ساندوتش', 'سناكس', 'بقاله', 'نسكافيه', 'كابتشينو', 'لاتيه',
-        'جبنه', 'لبن', 'بيض', 'رز', 'مكرونه', 'سكر', 'زيت'
+        'جبنه', 'لبن', 'بيض', 'رز', 'مكرونه', 'سكر'
       ]
     },
     {
       category: 'فواتير',
-      phrases: ['فاتوره كهرباء', 'فاتوره كهربا', 'فاتوره مياه', 'فاتوره ميه', 'فاتوره غاز', 'فاتوره نت', 'اشتراك نت', 'نت منزلي', 'شحن رصيد', 'شحن كارت', 'كارت كهرباء', 'كارت كهربا', 'صيانه عماره'],
+      phrases: ['فاتوره كهرباء', 'فاتوره كهربا', 'فاتوره مياه', 'فاتوره ميه', 'فاتوره غاز', 'فاتوره نت', 'اشتراك نت', 'نت منزلي', 'واي فاي', 'شحن رصيد', 'شحن كارت', 'كارت كهرباء', 'كارت كهربا', 'صيانه عماره'],
       words: [
         'كهرباء', 'كهربا', 'نت', 'انترنت', 'ايجار', 'اجار', 'غاز', 'مياه',
         'فاتوره', 'فواتير', 'باقه', 'شحن', 'رصيد', 'بواب', 'قسط', 'اقساط',
@@ -213,27 +228,28 @@
       category: 'تسوق',
       phrases: ['هدوم شتوي', 'هدوم صيفي', 'ادوات منزليه', 'اون لاين'],
       words: [
-        'هدوم', 'ملابس', 'لبس', 'جزمه', 'كوتشي', 'شنطه', 'شوبينج', 'تسوق',
+        'هدوم', 'ملابس', 'لبس', 'شاحن', 'موبايل', 'كابل', 'سماعه', 'شنطه',
+        'جزمه', 'كوتشي', 'كتاب', 'كتب', 'اكسسوار', 'اكسسوارات', 'شوبينج', 'تسوق',
         'امازون', 'نون', 'مول', 'هديه', 'هدايا', 'برفان', 'عطر', 'ساعه',
-        'اكسسوار', 'بنطلون', 'تيشيرت', 'قميص', 'جاكيت', 'فستان', 'طرحه', 'حذاء'
+        'بنطلون', 'تيشيرت', 'قميص', 'جاكيت', 'فستان', 'طرحه', 'حذاء'
       ]
     },
     {
       category: 'صحة',
-      phrases: ['كشف دكتور', 'دكتور اسنان', 'دكتور سنان', 'نظاره طبيه', 'تحاليل طبيه'],
+      phrases: ['كشف دكتور', 'دكتور اسنان', 'دكتور سنان', 'نظاره طبيه', 'تحاليل طبيه', 'اشتراك جيم'],
       words: [
         'دكتور', 'طبيب', 'صيدليه', 'دوا', 'دواء', 'علاج', 'تحليل', 'تحاليل',
         'اشعه', 'مستشفي', 'عياده', 'كشف', 'اسنان', 'سنان', 'فيتامين', 'فيتامينات',
-        'صحه', 'روشته', 'مضاد', 'مسكن'
+        'صحه', 'روشته', 'مضاد', 'مسكن', 'جيم'
       ]
     },
     {
       category: 'ترفيه',
-      phrases: ['خروجه صحاب', 'بلاي ستيشن', 'تذاكر سينما'],
+      phrases: ['خروجه صحاب', 'بلاي ستيشن', 'تذاكر سينما', 'اشتراك نتفليكس', 'اشتراك نتفلكس'],
       words: [
-        'سينما', 'فيلم', 'خروجه', 'فسحه', 'نادي', 'جيم', 'بلايستيشن',
-        'لعبه', 'العاب', 'سفر', 'مصيف', 'رحله', 'حفله', 'نتفلكس',
-        'سبوتيفاي', 'شاهد', 'ترفيه', 'تذكره', 'تذاكر', 'ملاهي'
+        'سينما', 'فيلم', 'خروجه', 'فسحه', 'نادي', 'بلايستيشن',
+        'لعبه', 'العاب', 'سفر', 'مصيف', 'رحله', 'حفله', 'نتفلكس', 'نتفليكس',
+        'سبوتيفاي', 'شاهد', 'ترفيه', 'تذكره', 'تذاكر', 'ملاهي', 'كافيه', 'شيشه'
       ]
     }
   ];
@@ -582,6 +598,22 @@
     return false;
   }
 
+  /* ---------- Filler Verbs Removal & Purchase-Verb Detection ---------- */
+  function extractFillerVerbs(tokens, consumed) {
+    var hasPurchaseVerb = false;
+    for (var i = 0; i < tokens.length; i++) {
+      if (consumed[i]) continue;
+      var w = tokens[i].norm;
+      if (FILLER_VERBS[w]) {
+        if (PURCHASE_VERBS[w]) {
+          hasPurchaseVerb = true;
+        }
+        consumed[i] = true;
+      }
+    }
+    return hasPurchaseVerb;
+  }
+
   /* ---------- Build Clean Note from Remaining Tokens ---------- */
   function extractNote(tokens, consumed) {
     var kept = [];
@@ -604,7 +636,7 @@
     return words.join(' ').trim().slice(0, 120);
   }
 
-  /* ---------- Category Detection (Keywords -> History -> أخرى) ---------- */
+  /* ---------- Category Detection (Keywords -> History -> Purchase Verb -> أخرى) ---------- */
   function extractMeaningfulStems(text) {
     var tks = tokenize(text);
     var stems = [];
@@ -620,15 +652,16 @@
     return stems;
   }
 
-  function detectCategory(noteText, history) {
+  function detectCategory(noteText, history, hasPurchaseVerb) {
     var normNote = normalizeArabic(noteText || '');
     var tks = tokenize(noteText || '');
 
-    // 1. Check multi-word phrases first (higher specificity, e.g. "سوبر ماركت", "فاتورة ميه")
+    // 1. Check multi-word phrases first on whole-word boundaries (prevents "اشتراك نت" matching "اشتراك نتفليكس")
+    var paddedNote = ' ' + normNote.replace(/\s+/g, ' ').trim() + ' ';
     for (var r = 0; r < CATEGORY_KEYWORDS.length; r++) {
       var rule = CATEGORY_KEYWORDS[r];
       for (var p = 0; p < rule.phrases.length; p++) {
-        if (normNote.indexOf(rule.phrases[p]) !== -1) {
+        if (paddedNote.indexOf(' ' + rule.phrases[p] + ' ') !== -1) {
           return { category: rule.category, source: 'keyword' };
         }
       }
@@ -676,6 +709,11 @@
       }
     }
 
+    // 4. Purchase verb fallback ("اشتريت" / "جبت") -> تسوق instead of أخرى
+    if (hasPurchaseVerb) {
+      return { category: 'تسوق', source: 'verb' };
+    }
+
     return { category: 'أخرى', source: 'default' };
   }
 
@@ -695,7 +733,7 @@
     var tokens = tokenize(trimmed);
     var consumed = {};
 
-    // Extract recurring & date first so they don't interfere with note/amount
+    // Extract recurring, date & amount first so they don't interfere with note
     var isRecurring = extractRecurring(tokens, consumed);
     var date = extractDate(tokens, consumed, todayISO);
     var amount = extractAmount(tokens, consumed);
@@ -704,8 +742,12 @@
       return { ok: false, error: 'مش لاقي مبلغ في الجملة. اكتب رقم أو مبلغ بالكلام زي "150" أو "مية وخمسين".' };
     }
 
+    var hasPurchaseVerb = extractFillerVerbs(tokens, consumed);
     var note = extractNote(tokens, consumed);
-    var catResult = detectCategory(note, history);
+    var catResult = detectCategory(note, history, hasPurchaseVerb);
+    if (!note) {
+      note = catResult.category;
+    }
 
     return {
       ok: true,

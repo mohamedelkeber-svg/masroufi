@@ -1731,10 +1731,11 @@ form .modal-footer {
 /* Toast Notifications */
 .toast-container {
   position: fixed;
-  bottom: 84px;
-  right: 16px;
-  left: 16px;
-  z-index: 120;
+  top: 78px;
+  bottom: auto;
+  right: 12px;
+  left: 12px;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1743,7 +1744,7 @@ form .modal-footer {
 }
 
 .toast {
-  pointer-events: auto;
+  pointer-events: none;
   max-width: 420px;
   width: fit-content;
   background: #0F172A;
@@ -2140,6 +2141,7 @@ form .modal-footer {
   padding: 5px 11px;
   font-size: 0.8rem;
   font-weight: 800;
+  pointer-events: auto;
 }
 
 .toast-undo-btn:hover {
@@ -2156,6 +2158,7 @@ form .modal-footer {
   width: 26px;
   height: 26px;
   border-radius: 6px;
+  pointer-events: auto;
 }
 
 .toast-close-btn:hover {
@@ -2179,6 +2182,7 @@ form .modal-footer {
   padding: 3px 10px;
   font-size: 0.76rem;
   font-weight: 700;
+  pointer-events: auto;
   transition: all 0.14s ease;
 }
 
@@ -2203,7 +2207,7 @@ form .modal-footer {
 }
 
 @keyframes toastIn {
-  from { transform: translateY(12px); opacity: 0; }
+  from { transform: translateY(-10px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 
@@ -2226,7 +2230,8 @@ form .modal-footer {
   }
 
   .toast-container {
-    bottom: 24px;
+    top: 76px;
+    bottom: auto;
     left: auto;
     right: 24px;
     align-items: flex-start;
