@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0B1120" id="metaThemeColor">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="مصروفي">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
+  <title>مصروفي — متابعة المصاريف الشهرية</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('masroufi_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.getElementById('metaThemeColor');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B1120' : '#F8FAFC');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sticky Top Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/>
+              <path d="M21 12H16a2 2 0 0 0 0 4h5v-4z"/>
+              <circle cx="16.5" cy="14" r="0.75" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-name">مصروفي</h1>
+            <p class="brand-sub">متابعة مصاريفك الشهرية</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="icon-btn" id="btnOpenRecurring" title="المصاريف الثابتة الشهرية" aria-label="المصاريف الثابتة الشهرية">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 2l4 4-4 4"/>
+              <path d="M3 11v-1a4 4 0 0 1 4-4h14"/>
+              <path d="M7 22l-4-4 4-4"/>
+              <path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+            </svg>
+            <span class="btn-label">الثابتة</span>
+            <span class="badge-dot" id="recurringCountBadge" hidden>0</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnOpenData" title="إدارة البيانات والنسخ الاحتياطي" aria-label="إدارة البيانات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5" rx="9" ry="3"/>
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+            </svg>
+            <span class="btn-label">البيانات</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnToggleTheme" title="تغيير الوضع (فاتح / غامق)" aria-label="تغيير الوضع الليلي">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+
+          <button type="button" class="btn btn-primary header-add-btn" id="btnAddExpenseTop">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            <span>مصروف جديد</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- Smart One-Line Quick Entry -->
+      <section class="quick-entry-card" aria-label="إضافة مصروف سريعة">
+        <form id="quickEntryForm" class="quick-entry-form" novalidate>
+          <div class="quick-entry-row">
+            <label for="quickEntryInput" class="sr-only">اكتب المصروف في سطر واحد</label>
+            <input
+              type="text"
+              id="quickEntryInput"
+              class="quick-input"
+              placeholder="اكتب بسرعة: 150 أوبر إمبارح، أو خمسمية سوبر ماركت، أو 5000 إيجار كل شهر..."
+              autocomplete="off"
+              enterkeyhint="done"
+            >
+            <button
+              type="button"
+              id="btnQuickMic"
+              class="mic-btn"
+              title="سجّل مصروفك بالصوت (مصري)"
+              aria-label="إدخال صوتي"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="11" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17" x2="12" y2="22"/>
+                <line x1="8" y1="22" x2="16" y2="22"/>
+              </svg>
+            </button>
+            <button type="submit" id="btnQuickAdd" class="btn btn-primary quick-submit-btn">أضف</button>
+          </div>
+          <p id="quickEntryError" class="field-error quick-entry-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <!-- Month Navigator & Main View Tabs -->
+      <section class="month-nav-bar" aria-label="التنقل بين الشهور">
+        <button type="button" class="month-arrow" id="btnPrevMonth" aria-label="الشهر اللي فات" title="الشهر اللي فات">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
+
+        <div class="month-center">
+          <h2 class="month-title" id="currentMonthLabel">ديسمبر 2026</h2>
+          <button type="button" class="today-pill" id="btnJumpToday" hidden>رجوع للشهر ده</button>
+        </div>
+
+        <button type="button" class="month-arrow" id="btnNextMonth" aria-label="الشهر الجاي" title="الشهر الجاي">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+      </section>
+
+      <!-- Primary Section Switcher (Overview / Reports) -->
+      <nav class="main-tabs" role="tablist" aria-label="أقسام التطبيق">
+        <button type="button" class="main-tab-btn active" id="tabOverview" data-view="overview" role="tab" aria-selected="true" aria-controls="overviewView">
+          نظرة عامة
+        </button>
+        <button type="button" class="main-tab-btn" id="tabReports" data-view="reports" role="tab" aria-selected="false" aria-controls="reportsView">
+          تقارير
+        </button>
+      </nav>
+
+      <!-- OVERVIEW VIEW -->
+      <div id="overviewView" class="view-stack">
+      <!-- Hero Summary & Budget Row -->
+      <section class="summary-grid" aria-label="ملخص الشهر والميزانية">
+        <!-- Hero Totals Card -->
+        <article class="card hero-card">
+          <div class="hero-top">
+            <span class="hero-label">إجمالي مصاريف الشهر</span>
+            <span class="hero-currency-tag">جنيه مصري (EGP)</span>
+          </div>
+          <div class="hero-amount-wrap">
+            <span class="hero-amount" id="monthTotalAmount">0</span>
+            <span class="hero-unit">ج.م</span>
+          </div>
+          <div class="hero-metrics">
+            <div class="metric-box">
+              <span class="metric-label">عدد المصاريف</span>
+              <strong class="metric-value" id="monthExpenseCount">0 مصروف</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">المتوسط اليومي</span>
+              <strong class="metric-value" id="monthDailyAvg">0 ج.م</strong>
+              <span class="metric-hint" id="monthDailyAvgHint">على 1 يوم</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Monthly Budget Card -->
+        <article class="card budget-card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">ميزانية الشهر</h3>
+              <p class="card-subtitle" id="budgetScopeHint">تابع صرفك أول بأول</p>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" id="btnOpenBudget">حدد الميزانية</button>
+          </div>
+
+          <div id="budgetEmptyState" class="budget-empty">
+            <p>لسه ماحددتش ميزانية للشهر ده. حدد حد أقصى للصرف عشان نتابعلك النسبة وننبهك لو عدّيت 80%.</p>
+          </div>
+
+          <div id="budgetActiveState" class="budget-active" hidden>
+            <div class="budget-numbers">
+              <div class="budget-spent-line">
+                <span class="budget-spent-val" id="budgetSpentVal">0 ج.م</span>
+                <span class="budget-sep">من</span>
+                <span class="budget-limit-val" id="budgetLimitVal">0 ج.م</span>
+              </div>
+              <span class="budget-pct-pill" id="budgetPctPill">0%</span>
+            </div>
+
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="budgetProgressTrack">
+              <div class="progress-fill" id="budgetProgressFill" style="width: 0%"></div>
+            </div>
+
+            <div class="budget-status-row">
+              <span class="budget-status-text" id="budgetStatusText"></span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Main 2-Column Dashboard Grid -->
+      <section class="dashboard-grid">
+        <!-- Category Breakdown & Chart -->
+        <article class="card breakdown-card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">توزيع المصاريف حسب الفئة</h3>
+              <p class="card-subtitle">اضغط على أي فئة لفلترة القائمة</p>
+            </div>
+            <div class="segmented-control" role="tablist" aria-label="نوع الرسم البياني">
+              <button type="button" class="seg-btn active" id="btnChartDonut" data-chart="donut" role="tab" aria-selected="true">دائري</button>
+              <button type="button" class="seg-btn" id="btnChartBar" data-chart="bar" role="tab" aria-selected="false">أعمدة</button>
+            </div>
+          </div>
+
+          <div id="chartContainer" class="chart-container"></div>
+          <div id="categoryBreakdownList" class="breakdown-list"></div>
+        </article>
+
+        <!-- Expense List with Search & Filter -->
+        <article class="card expenses-card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">مصاريف الشهر</h3>
+              <p class="card-subtitle" id="listSubtitle">مرتبة حسب التاريخ</p>
+            </div>
+            <div class="sort-wrap">
+              <label for="sortSelect" class="sr-only">ترتيب المصاريف</label>
+              <select id="sortSelect" class="select-compact" aria-label="ترتيب المصاريف">
+                <option value="date_desc">الأحدث أولاً</option>
+                <option value="date_asc">الأقدم أولاً</option>
+                <option value="amount_desc">الأعلى مبلغاً</option>
+                <option value="amount_asc">الأقل مبلغاً</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Search & Category Filter Controls -->
+          <div class="list-controls">
+            <div class="search-box">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input type="search" id="searchInput" class="search-input" placeholder="دوّر في الملاحظات أو الفئة..." autocomplete="off">
+              <button type="button" id="btnClearSearch" class="search-clear" aria-label="مسح البحث" hidden>&times;</button>
+            </div>
+
+            <div class="category-chips" id="categoryFilterChips" role="group" aria-label="فلترة حسب الفئة"></div>
+          </div>
+
+          <!-- Active Filter Summary Strip -->
+          <div class="filter-summary" id="filterSummaryBar" hidden>
+            <span id="filterSummaryText"></span>
+            <button type="button" class="link-btn" id="btnResetListFilters">إلغاء الفلتر</button>
+          </div>
+
+          <!-- Expenses Container -->
+          <div id="expenseList" class="expense-list" aria-live="polite"></div>
+        </article>
+      </section>
+      </div>
+
+      <!-- REPORTS VIEW -->
+      <section id="reportsView" class="reports-view" hidden aria-label="التقارير الشهرية">
+        <!-- Month vs Previous Month Comparison -->
+        <article class="card report-comp-card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">مقارنة بالشهر اللي فات</h3>
+              <p class="card-subtitle" id="repCompSubtitle">مقارنة إجمالي الصرف بين الشهرين</p>
+            </div>
+            <span class="comp-diff-badge is-flat" id="repDiffPctBadge">—</span>
+          </div>
+
+          <div class="comparison-grid">
+            <div class="comp-box comp-box-current">
+              <span class="comp-label" id="repThisMonthLabel">الشهر ده</span>
+              <strong class="comp-amount" id="repThisMonthTotal">0 ج.م</strong>
+            </div>
+            <div class="comp-box">
+              <span class="comp-label" id="repPrevMonthLabel">الشهر اللي فات</span>
+              <strong class="comp-amount" id="repPrevMonthTotal">0 ج.م</strong>
+            </div>
+            <div class="comp-box">
+              <span class="comp-label">الفرق</span>
+              <strong class="comp-amount" id="repDiffAmount">0 ج.م</strong>
+              <span class="comp-note" id="repDiffNote"></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Charts Row: 6 Months & Daily Spending -->
+        <div class="reports-grid">
+          <article class="card">
+            <div class="card-header-row">
+              <div>
+                <h3 class="card-title">إجمالي آخر 6 شهور</h3>
+                <p class="card-subtitle">الشهر المحدد مميز بالأخضر • اضغط على أي شهر للانتقال ليه</p>
+              </div>
+            </div>
+            <div id="sixMonthChartContainer"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header-row">
+              <div>
+                <h3 class="card-title">الصرف اليومي خلال الشهر</h3>
+                <p class="card-subtitle" id="dailySpendingMeta">توزيع المصاريف على أيام الشهر</p>
+              </div>
+            </div>
+            <div id="dailySpendingChartContainer"></div>
+          </article>
+        </div>
+
+        <!-- Top 5 Expenses of the Month -->
+        <article class="card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">أكبر 5 مصاريف في الشهر</h3>
+              <p class="card-subtitle" id="topExpensesSubtitle">أعلى المصاريف قيمة في الشهر المحدد</p>
+            </div>
+          </div>
+          <div id="topExpensesList" class="top-expenses-list"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Mobile Floating Action Button -->
+    <button type="button" class="fab" id="btnAddExpenseFab" aria-label="إضافة مصروف جديد">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span>مصروف جديد</span>
+    </button>
+  </div>
+
+  <!-- MODAL 1: Add / Edit Expense -->
+  <div class="modal-backdrop" id="expenseModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="expenseModalTitle">إضافة مصروف جديد</h3>
+        <button type="button" class="modal-close" data-close-modal="expenseModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <form id="expenseForm" class="modal-body" novalidate>
+        <input type="hidden" id="expId">
+
+        <div class="form-group">
+          <label for="expAmount" class="form-label">المبلغ (ج.م) <span class="req">*</span></label>
+          <div class="amount-input-wrap">
+            <input type="number" id="expAmount" class="form-input amount-input" placeholder="0" step="0.01" min="0.01" inputmode="decimal" required>
+            <span class="amount-suffix">ج.م</span>
+          </div>
+          <p class="field-error" id="expAmountError" hidden></p>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">الفئة <span class="req">*</span></span>
+          <div class="cat-picker-grid" id="expCategoryPicker" role="radiogroup" aria-label="اختر الفئة"></div>
+          <input type="hidden" id="expCategory" value="أكل">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="expDate" class="form-label">التاريخ <span class="req">*</span></label>
+            <input type="date" id="expDate" class="form-input" required>
+            <p class="field-error" id="expDateError" hidden></p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="expNote" class="form-label">ملاحظة (اختياري)</label>
+          <input type="text" id="expNote" class="form-input" maxlength="120" placeholder="مثلاً: سوبر ماركت، أوبر للشغل، فاتورة نت...">
+        </div>
+
+        <div class="recurring-toggle-card">
+          <label class="switch-row" for="expRecurring">
+            <div class="switch-info">
+              <strong class="switch-title">مصروف شهري ثابت (متكرر)</strong>
+              <span class="switch-desc" id="expRecurringHint">يتضاف تلقائياً في كل شهر جديد (زي الإيجار أو الاشتراكات)</span>
+            </div>
+            <div class="switch-control">
+              <input type="checkbox" id="expRecurring">
+              <span class="switch-slider"></span>
+            </div>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="expenseModal">إلغاء</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveExpense">حفظ المصروف</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Monthly Budget -->
+  <div class="modal-backdrop" id="budgetModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h3 id="budgetModalTitle">تحديد ميزانية الشهر</h3>
+        <button type="button" class="modal-close" data-close-modal="budgetModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <form id="budgetForm" class="modal-body" novalidate>
+        <div class="form-group">
+          <label for="budgetAmountInput" class="form-label">قيمة الميزانية (ج.م)</label>
+          <div class="amount-input-wrap">
+            <input type="number" id="budgetAmountInput" class="form-input amount-input" placeholder="مثلاً: 10000" step="1" min="1" inputmode="decimal" required>
+            <span class="amount-suffix">ج.م</span>
+          </div>
+          <p class="field-error" id="budgetError" hidden></p>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">تطبيق الميزانية على:</span>
+          <div class="scope-options">
+            <label class="radio-card">
+              <input type="radio" name="budgetScope" value="default" checked>
+              <div>
+                <strong>كل الشهور (الافتراضية)</strong>
+                <span>تتطبق تلقائياً على أي شهر بدون ميزانية مخصصة</span>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="budgetScope" value="month">
+              <div>
+                <strong id="budgetScopeMonthLabel">الشهر ده بس</strong>
+                <span>تخصيص ميزانية مختلفة للشهر المحدد فقط</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-split">
+          <button type="button" class="btn btn-danger-ghost" id="btnRemoveBudget" hidden>إلغاء الميزانية</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" data-close-modal="budgetModal">إلغاء</button>
+            <button type="submit" class="btn btn-primary">حفظ الميزانية</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Recurring Expenses Manager -->
+  <div class="modal-backdrop" id="recurringModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="recurringModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="recurringModalTitle">المصاريف الشهرية الثابتة</h3>
+        <button type="button" class="modal-close" data-close-modal="recurringModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">المصاريف دي بتتضاف تلقائياً أول ما تفتح أي شهر جديد بدايةً من شهر إضافتها.</p>
+        <div id="recurringRulesList" class="recurring-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-soft" id="btnAddRecurringQuick">+ إضافة مصروف ثابت</button>
+        <button type="button" class="btn btn-primary" data-close-modal="recurringModal">تم</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Data Management (Export / Import / Clear All) -->
+  <div class="modal-backdrop" id="dataModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="dataModalTitle">إدارة البيانات والنسخ الاحتياطي</h3>
+        <button type="button" class="modal-close" data-close-modal="dataModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <div class="modal-body data-modal-body">
+        <div class="storage-summary" id="storageSummaryBox"></div>
+
+        <div class="data-action-card">
+          <div class="data-action-text">
+            <h4>تصدير نسخة احتياطية (JSON)</h4>
+            <p>نزّل ملف فيه كل مصاريفك، الميزانيات، والمصاريف الثابتة عشان تحتفظ بيهم أو تنقلهم لجهاز تاني.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnExportJson">تصدير JSON</button>
+        </div>
+
+        <div class="data-action-card">
+          <div class="data-action-text">
+            <h4>استيراد بيانات من ملف JSON</h4>
+            <p>اختار ملف نسخة احتياطية قديم لاسترجاع بياناتك أو دمجها مع البيانات الموجودة.</p>
+          </div>
+          <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+          <button type="button" class="btn btn-soft" id="btnTriggerImport">اختيار ملف</button>
+        </div>
+
+        <div id="importPreviewCard" class="import-preview" hidden>
+          <p id="importPreviewText"></p>
+          <div class="import-preview-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnImportReplace">استبدال البيانات الحالية</button>
+            <button type="button" class="btn btn-soft btn-sm" id="btnImportMerge">دمج مع البيانات الحالية</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnImportCancel">إلغاء</button>
+          </div>
+        </div>
+
+        <div class="data-action-card danger-card">
+          <div class="data-action-text">
+            <h4>مسح كل البيانات</h4>
+            <p>هيمسح كل المصاريف المسجلة، المصاريف الثابتة، والميزانيات نهائياً من المتصفح.</p>
+          </div>
+          <button type="button" class="btn btn-danger" id="btnClearAllTrigger">مسح الكل</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Confirmation Dialog -->
+  <div class="modal-backdrop" id="confirmModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h3 id="confirmTitle">تأكيد العملية</h3>
+        <button type="button" class="modal-close" data-close-modal="confirmModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" class="confirm-message"></p>
+        <div id="confirmExtraInputWrap" class="form-group" hidden>
+          <label for="confirmKeywordInput" class="form-label" id="confirmKeywordLabel">اكتب كلمة "مسح" للتأكيد:</label>
+          <input type="text" id="confirmKeywordInput" class="form-input" placeholder="مسح" autocomplete="off">
+        </div>
+        <div class="confirm-actions" id="confirmActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <script defer src="js/constants.js"></script>
+  <script defer src="js/store.js"></script>
+  <script defer src="js/parser.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
