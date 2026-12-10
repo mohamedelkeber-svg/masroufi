@@ -183,6 +183,56 @@
     'جبت': true
   };
 
+  var INCOME_VERBS = {
+    'قبضت': true,
+    'استلمت': true,
+    'اتحوللي': true,
+    'اتحولي': true,
+    'بيعت': true,
+    'بعت': true
+  };
+
+  var SELL_VERBS = {
+    'بيعت': true,
+    'بعت': true
+  };
+
+  var INCOME_KEYWORD_PHRASES = [
+    { phrase: 'شغل حر', category: 'شغل حر' }
+  ];
+
+  // Note: generic "فلوس" is intentionally excluded so expense phrases like "فلوس الكهربا 300" stay expenses
+  var INCOME_KEYWORDS = {
+    'مرتب': 'مرتب',
+    'راتب': 'مرتب',
+    'فريلانس': 'شغل حر',
+    'هديه': 'هدية',
+    'دخل': 'أخرى',
+    'وارد': 'أخرى',
+    'مكافاه': 'أخرى',
+    'بونص': 'أخرى',
+    'عايد': 'أخرى',
+    'ارباح': 'أخرى'
+  };
+
+  var WEEKDAY_LOOKUP = {
+    'الاحد': 0, 'احد': 0, 'حد': 0, 'الحد': 0,
+    'الاثنين': 1, 'اثنين': 1, 'اتنين': 1, 'الاتنين': 1,
+    'الثلاثاء': 2, 'ثلاثاء': 2, 'تلات': 2, 'التلات': 2, 'تلاتاء': 2,
+    'الاربعاء': 3, 'اربعاء': 3, 'اربع': 3, 'الاربع': 3,
+    'الخميس': 4, 'خميس': 4,
+    'الجمعه': 5, 'جمعه': 5,
+    'السبت': 6, 'سبت': 6
+  };
+
+  // Ambiguous numeric-overlap weekday words only accepted when explicitly preceded by "يوم" or after "كل اسبوع"
+  var AMBIGUOUS_WEEKDAY_WORDS = {
+    'اتنين': true,
+    'اثنين': true,
+    'تلات': true,
+    'اربع': true
+  };
+
   var STOP_WORDS = {
     'في': true, 'من': true, 'الي': true, 'علي': true, 'عن': true, 'مع': true,
     'عند': true, 'ب': true, 'و': true, 'او': true, 'ده': true, 'دي': true,
@@ -574,44 +624,144 @@
     return todayISO;
   }
 
-  function extractRecurring(tokens, consumed) {
+  function extractSchedule(tokens, consumed) {
+    var frequency = null;
+    var explicitWeekday = null;
+
     for (var i = 0; i < tokens.length; i++) {
       if (consumed[i]) continue;
       var w = tokens[i].norm;
       var nextW = (i + 1 < tokens.length && !consumed[i + 1]) ? tokens[i + 1].norm : '';
+      var thirdW = (i + 2 < tokens.length && !consumed[i + 2]) ? tokens[i + 2].norm : '';
 
+      // Weekly: "كل اسبوع", "اسبوعيا", "اسبوعي", "بشكل اسبوعي"
+      if (w === 'كل' && nextW === 'اسبوع') {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        frequency = 'weekly';
+        break;
+      }
+      if (w === 'بشكل' && (nextW === 'اسبوعي' || nextW === 'اسبوعيا')) {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        frequency = 'weekly';
+        break;
+      }
+      if (w === 'اسبوعي' || w === 'اسبوعيا') {
+        consumed[i] = true;
+        frequency = 'weekly';
+        break;
+      }
+
+      // Weekly shorthand: "كل يوم <weekday>" or "كل <unambiguous weekday>"
+      if (w === 'كل' && nextW === 'يوم' && WEEKDAY_LOOKUP.hasOwnProperty(thirdW)) {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        consumed[i + 2] = true;
+        frequency = 'weekly';
+        explicitWeekday = WEEKDAY_LOOKUP[thirdW];
+        break;
+      }
+      if (w === 'كل' && WEEKDAY_LOOKUP.hasOwnProperty(nextW) && !AMBIGUOUS_WEEKDAY_WORDS[nextW]) {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        frequency = 'weekly';
+        explicitWeekday = WEEKDAY_LOOKUP[nextW];
+        break;
+      }
+
+      // Yearly: "كل سنه", "سنويا", "سنوي", "بشكل سنوي"
+      if (w === 'كل' && nextW === 'سنه') {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        frequency = 'yearly';
+        break;
+      }
+      if (w === 'بشكل' && (nextW === 'سنوي' || nextW === 'سنويا')) {
+        consumed[i] = true;
+        consumed[i + 1] = true;
+        frequency = 'yearly';
+        break;
+      }
+      if (w === 'سنوي' || w === 'سنويا') {
+        consumed[i] = true;
+        frequency = 'yearly';
+        break;
+      }
+
+      // Monthly: "كل شهر", "شهريا", "شهري", "بشكل شهري"
       if (w === 'كل' && nextW === 'شهر') {
         consumed[i] = true;
         consumed[i + 1] = true;
-        return true;
+        frequency = 'monthly';
+        break;
       }
       if (w === 'بشكل' && (nextW === 'شهري' || nextW === 'شهريا')) {
         consumed[i] = true;
         consumed[i + 1] = true;
-        return true;
+        frequency = 'monthly';
+        break;
       }
       if (w === 'شهري' || w === 'شهريا') {
         consumed[i] = true;
-        return true;
+        frequency = 'monthly';
+        break;
       }
     }
-    return false;
+
+    // If weekly schedule was detected without inline weekday, look for an explicit weekday token
+    if (frequency === 'weekly' && explicitWeekday === null) {
+      for (var d = 0; d < tokens.length; d++) {
+        if (consumed[d]) continue;
+        var dw = tokens[d].norm;
+        var dNext = (d + 1 < tokens.length && !consumed[d + 1]) ? tokens[d + 1].norm : '';
+        if (dw === 'يوم' && WEEKDAY_LOOKUP.hasOwnProperty(dNext)) {
+          consumed[d] = true;
+          consumed[d + 1] = true;
+          explicitWeekday = WEEKDAY_LOOKUP[dNext];
+          break;
+        }
+        if (WEEKDAY_LOOKUP.hasOwnProperty(dw) && !AMBIGUOUS_WEEKDAY_WORDS[dw]) {
+          consumed[d] = true;
+          explicitWeekday = WEEKDAY_LOOKUP[dw];
+          break;
+        }
+      }
+    }
+
+    return {
+      isRecurring: Boolean(frequency),
+      frequency: frequency,
+      weekday: explicitWeekday
+    };
   }
 
-  /* ---------- Filler Verbs Removal & Purchase-Verb Detection ---------- */
-  function extractFillerVerbs(tokens, consumed) {
+  /* ---------- Filler & Income Verbs Removal ---------- */
+  function extractVerbs(tokens, consumed) {
+    var hasExpenseVerb = false;
     var hasPurchaseVerb = false;
+    var hasIncomeVerb = false;
+    var hasSellVerb = false;
+
     for (var i = 0; i < tokens.length; i++) {
       if (consumed[i]) continue;
       var w = tokens[i].norm;
-      if (FILLER_VERBS[w]) {
-        if (PURCHASE_VERBS[w]) {
-          hasPurchaseVerb = true;
-        }
+      if (INCOME_VERBS[w]) {
+        hasIncomeVerb = true;
+        if (SELL_VERBS[w]) hasSellVerb = true;
+        consumed[i] = true;
+      } else if (FILLER_VERBS[w]) {
+        hasExpenseVerb = true;
+        if (PURCHASE_VERBS[w]) hasPurchaseVerb = true;
         consumed[i] = true;
       }
     }
-    return hasPurchaseVerb;
+    return {
+      hasExpenseVerb: hasExpenseVerb,
+      hasPurchaseVerb: hasPurchaseVerb,
+      hasIncomeVerb: hasIncomeVerb,
+      hasSellVerb: hasSellVerb
+    };
   }
 
   /* ---------- Build Clean Note from Remaining Tokens ---------- */
@@ -650,6 +800,61 @@
       }
     }
     return stems;
+  }
+
+  function matchIncomeKeyword(noteText) {
+    var normNote = normalizeArabic(noteText || '');
+    var paddedNote = ' ' + normNote.replace(/\s+/g, ' ').trim() + ' ';
+    for (var p = 0; p < INCOME_KEYWORD_PHRASES.length; p++) {
+      if (paddedNote.indexOf(' ' + INCOME_KEYWORD_PHRASES[p].phrase + ' ') !== -1) {
+        return { matched: true, category: INCOME_KEYWORD_PHRASES[p].category };
+      }
+    }
+    var tks = tokenize(noteText || '');
+    for (var t = 0; t < tks.length; t++) {
+      var n = tks[t].norm;
+      var st = tks[t].stem;
+      if (INCOME_KEYWORDS[n]) {
+        return { matched: true, category: INCOME_KEYWORDS[n] };
+      }
+      if (INCOME_KEYWORDS[st]) {
+        return { matched: true, category: INCOME_KEYWORDS[st] };
+      }
+    }
+    return { matched: false, category: null };
+  }
+
+  function detectIncomeCategory(noteText, history, hasSellVerb, incomeKw) {
+    if (incomeKw && incomeKw.matched) {
+      return { category: incomeKw.category, source: 'keyword' };
+    }
+    if (hasSellVerb) {
+      return { category: 'بيع حاجة', source: 'verb' };
+    }
+    if (Array.isArray(history) && history.length > 0) {
+      var noteStems = extractMeaningfulStems(noteText);
+      if (noteStems.length > 0) {
+        var stemSet = {};
+        for (var s = 0; s < noteStems.length; s++) stemSet[noteStems[s]] = true;
+        var sortedHistory = history.slice().sort(function (a, b) {
+          var da = String(a.date || '');
+          var db = String(b.date || '');
+          if (db !== da) return db.localeCompare(da);
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+        for (var h = 0; h < sortedHistory.length; h++) {
+          var past = sortedHistory[h];
+          if (!past || past.type !== 'income' || !past.note || !App.isValidIncomeCategory(past.category)) continue;
+          var pastStems = extractMeaningfulStems(past.note);
+          for (var ps = 0; ps < pastStems.length; ps++) {
+            if (stemSet[pastStems[ps]]) {
+              return { category: past.category, source: 'history' };
+            }
+          }
+        }
+      }
+    }
+    return { category: 'أخرى', source: 'default' };
   }
 
   function detectCategory(noteText, history, hasPurchaseVerb) {
@@ -698,7 +903,7 @@
 
         for (var h = 0; h < sortedHistory.length; h++) {
           var past = sortedHistory[h];
-          if (!past || !past.note || !App.isValidCategory(past.category)) continue;
+          if (!past || past.type === 'income' || !past.note || !App.isValidCategory(past.category)) continue;
           var pastStems = extractMeaningfulStems(past.note);
           for (var ps = 0; ps < pastStems.length; ps++) {
             if (stemSet[pastStems[ps]]) {
@@ -727,26 +932,67 @@
 
     var trimmed = String(rawInput || '').trim();
     if (!trimmed) {
-      return { ok: false, error: 'اكتب المصروف الأول، مثلاً: 150 أوبر أو خمسمية سوبر ماركت' };
+      return {
+        ok: false,
+        amount: null,
+        category: null,
+        categorySource: null,
+        date: null,
+        note: '',
+        isRecurring: false,
+        type: 'expense',
+        frequency: null,
+        weekday: null,
+        error: 'اكتب المصروف الأول، مثلاً: 150 أوبر أو خمسمية سوبر ماركت'
+      };
     }
 
     var tokens = tokenize(trimmed);
     var consumed = {};
 
-    // Extract recurring, date & amount first so they don't interfere with note
-    var isRecurring = extractRecurring(tokens, consumed);
+    // Extract recurring schedule, date & amount first so they don't interfere with note
+    var schedule = extractSchedule(tokens, consumed);
     var date = extractDate(tokens, consumed, todayISO);
     var amount = extractAmount(tokens, consumed);
 
     if (!amount || !isFinite(amount) || amount <= 0) {
-      return { ok: false, error: 'مش لاقي مبلغ في الجملة. اكتب رقم أو مبلغ بالكلام زي "150" أو "مية وخمسين".' };
+      return {
+        ok: false,
+        amount: null,
+        category: null,
+        categorySource: null,
+        date: null,
+        note: '',
+        isRecurring: false,
+        type: 'expense',
+        frequency: null,
+        weekday: null,
+        error: 'مش لاقي مبلغ في الجملة. اكتب رقم أو مبلغ بالكلام زي "150" أو "مية وخمسين".'
+      };
     }
 
-    var hasPurchaseVerb = extractFillerVerbs(tokens, consumed);
+    var verbs = extractVerbs(tokens, consumed);
     var note = extractNote(tokens, consumed);
-    var catResult = detectCategory(note, history, hasPurchaseVerb);
+    var incomeKw = matchIncomeKeyword(note);
+
+    // Determine income vs expense:
+    // - Explicit income verb always wins (e.g. "بيعت الموبايل 3000" -> income / بيع حاجة)
+    // - Income keyword wins unless an explicit expense verb (e.g. "اشتريت هدية 200") is present
+    var isIncome = verbs.hasIncomeVerb || (incomeKw.matched && !verbs.hasExpenseVerb);
+    var entryType = isIncome ? 'income' : 'expense';
+
+    var catResult = isIncome
+      ? detectIncomeCategory(note, history, verbs.hasSellVerb, incomeKw)
+      : detectCategory(note, history, verbs.hasPurchaseVerb);
+
     if (!note) {
       note = catResult.category;
+    }
+
+    var finalFrequency = schedule.isRecurring ? schedule.frequency : null;
+    var finalWeekday = null;
+    if (finalFrequency === 'weekly') {
+      finalWeekday = (schedule.weekday !== null) ? schedule.weekday : App.getWeekdayFromISO(date);
     }
 
     return {
@@ -756,7 +1002,11 @@
       categorySource: catResult.source,
       date: date,
       note: note,
-      isRecurring: isRecurring
+      isRecurring: schedule.isRecurring,
+      type: entryType,
+      frequency: finalFrequency,
+      weekday: finalWeekday,
+      error: null
     };
   }
 

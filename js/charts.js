@@ -267,6 +267,107 @@
       '</div>';
   }
 
+  function renderIncomeExpenseSixMonthBar(container, sixMonths, onSelectMonth) {
+    if (!sixMonths || sixMonths.length === 0) {
+      container.innerHTML = '';
+      return;
+    }
+
+    var maxTotal = 0;
+    for (var i = 0; i < sixMonths.length; i++) {
+      var inc = Number(sixMonths[i].incomeTotal) || 0;
+      var exp = Number(sixMonths[i].expenseTotal !== undefined ? sixMonths[i].expenseTotal : sixMonths[i].total) || 0;
+      if (inc > maxTotal) maxTotal = inc;
+      if (exp > maxTotal) maxTotal = exp;
+    }
+
+    if (maxTotal <= 0) {
+      container.innerHTML =
+        '<div class="empty-state">' +
+          '<p class="empty-title">مفيش دخل أو مصاريف في آخر 6 شهور</p>' +
+          '<p class="empty-desc">أول ما تسجل دخل ومصاريف، هتظهر هنا مقارنة الدخل بالمصروف لكل شهر.</p>' +
+        '</div>';
+      return;
+    }
+
+    var W = 560;
+    var H = 235;
+    var padTop = 30;
+    var padBottom = 38;
+    var padX = 16;
+    var plotH = H - padTop - padBottom;
+    var plotW = W - (padX * 2);
+    var slotW = plotW / sixMonths.length;
+    var barGap = 5;
+    var barW = Math.min(24, (slotW * 0.66 - barGap) / 2);
+
+    var gridSvg = '';
+    for (var g = 0; g <= 2; g++) {
+      var gy = padTop + (plotH * g / 2);
+      gridSvg += '<line x1="' + padX + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padX) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="' + (g === 2 ? '0' : '4 4') + '"></line>';
+    }
+
+    var barsSvg = '';
+    for (var idx = 0; idx < sixMonths.length; idx++) {
+      var m = sixMonths[idx];
+      var mInc = Number(m.incomeTotal) || 0;
+      var mExp = Number(m.expenseTotal !== undefined ? m.expenseTotal : m.total) || 0;
+      var centerX = padX + (slotW * idx) + (slotW / 2);
+      var pairW = (barW * 2) + barGap;
+      var incX = centerX - (pairW / 2);
+      var expX = incX + barW + barGap;
+
+      var incH = mInc > 0 ? Math.max(7, (mInc / maxTotal) * plotH) : 3;
+      var expH = mExp > 0 ? Math.max(7, (mExp / maxTotal) * plotH) : 3;
+      var incY = padTop + plotH - incH;
+      var expY = padTop + plotH - expH;
+
+      var cls = 'svg-bar-group' + (m.isSelected ? ' is-selected' : '');
+      var tip = m.fullLabel + ' • الدخل: ' + App.formatEGP(mInc) + ' • المصروف: ' + App.formatEGP(mExp);
+      var highlightBg = m.isSelected
+        ? '<rect x="' + (centerX - (slotW * 0.44)).toFixed(1) + '" y="' + (padTop - 8) + '" width="' + (slotW * 0.88).toFixed(1) + '" height="' + (plotH + 14) + '" rx="10" fill="var(--primary-soft)"></rect>'
+        : '';
+
+      barsSvg +=
+        '<g class="' + cls + '" data-month="' + App.escapeHtml(m.monthKey) + '" tabindex="0" role="button" aria-label="' + App.escapeHtml(tip) + '">' +
+          '<title>' + App.escapeHtml(tip) + '</title>' +
+          highlightBg +
+          '<rect class="svg-bar-rect" x="' + incX.toFixed(1) + '" y="' + incY.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + incH.toFixed(1) + '" rx="5" fill="var(--success)"></rect>' +
+          '<rect class="svg-bar-rect" x="' + expX.toFixed(1) + '" y="' + expY.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + expH.toFixed(1) + '" rx="5" fill="var(--accent)"></rect>' +
+          (mInc > 0 ? '<text x="' + (incX + barW / 2).toFixed(1) + '" y="' + (incY - 6).toFixed(1) + '" text-anchor="middle" class="svg-val-label svg-val-income" direction="ltr">' + App.escapeHtml(compactVal(mInc)) + '</text>' : '') +
+          (mExp > 0 ? '<text x="' + (expX + barW / 2).toFixed(1) + '" y="' + (expY - 6).toFixed(1) + '" text-anchor="middle" class="svg-val-label" direction="ltr">' + App.escapeHtml(compactVal(mExp)) + '</text>' : '') +
+          '<text x="' + centerX.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" class="svg-axis-label' + (m.isSelected ? ' is-selected' : '') + '">' + App.escapeHtml(m.shortLabel) + '</text>' +
+        '</g>';
+    }
+
+    container.innerHTML =
+      '<div class="chart-legend">' +
+        '<span class="legend-item"><span class="legend-dot legend-income"></span>الدخل</span>' +
+        '<span class="legend-item"><span class="legend-dot legend-expense"></span>المصروف</span>' +
+      '</div>' +
+      '<div class="svg-chart-box">' +
+        '<svg class="report-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="الدخل مقابل المصروف لآخر 6 شهور">' +
+          gridSvg +
+          barsSvg +
+        '</svg>' +
+      '</div>';
+
+    if (onSelectMonth) {
+      var groups = container.querySelectorAll('.svg-bar-group');
+      for (var s = 0; s < groups.length; s++) {
+        groups[s].addEventListener('click', function () {
+          onSelectMonth(this.getAttribute('data-month'));
+        });
+        groups[s].addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            onSelectMonth(this.getAttribute('data-month'));
+          }
+        });
+      }
+    }
+  }
+
   App.Charts = {
     render: function (container, mode, breakdown, total, selectedCategory, onSelectCategory) {
       if (!breakdown || breakdown.length === 0 || total <= 0) {
@@ -288,6 +389,7 @@
       }
     },
     renderSixMonthBar: renderSixMonthBar,
-    renderDailySpendingBar: renderDailySpendingBar
+    renderDailySpendingBar: renderDailySpendingBar,
+    renderIncomeExpenseSixMonthBar: renderIncomeExpenseSixMonthBar
   };
 })(window);

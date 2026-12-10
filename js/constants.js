@@ -8,7 +8,10 @@
 
   App.STORAGE_KEY = 'masroufi_data_v1';
   App.THEME_KEY = 'masroufi_theme_v1';
-  App.SCHEMA_VERSION = 1;
+  App.LAYOUT_KEY = 'masroufi_layout_v1';
+  App.PRE_V2_BACKUP_KEY = 'masroufi_backup_pre_v2';
+  App.LATEST_BACKUP_KEY = 'masroufi_backup_latest_v1';
+  App.SCHEMA_VERSION = 2;
 
   App.MONTH_NAMES = [
     'يناير',
@@ -92,12 +95,128 @@
     App.CATEGORY_MAP[App.CATEGORIES[i].id] = App.CATEGORIES[i];
   }
 
+  App.CUSTOM_CATEGORY_PALETTE = [
+    { color: '#F59E0B', tint: 'rgba(245, 158, 11, 0.16)', name: 'برتقالي' },
+    { color: '#3B82F6', tint: 'rgba(59, 130, 246, 0.16)', name: 'أزرق' },
+    { color: '#EF4444', tint: 'rgba(239, 68, 68, 0.16)', name: 'أحمر' },
+    { color: '#8B5CF6', tint: 'rgba(139, 92, 246, 0.16)', name: 'بنفسجي' },
+    { color: '#10B981', tint: 'rgba(16, 185, 129, 0.16)', name: 'أخضر' },
+    { color: '#EC4899', tint: 'rgba(236, 72, 153, 0.16)', name: 'وردي' },
+    { color: '#38BDF8', tint: 'rgba(56, 189, 248, 0.16)', name: 'سماوي' },
+    { color: '#64748B', tint: 'rgba(100, 116, 139, 0.18)', name: 'رمادي' }
+  ];
+
+  App.CUSTOM_CATEGORY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 12 4 20 12 12 20 4 12 4 4"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>';
+
+  var customCategories = [];
+  var mergedCategoryMap = {};
+
+  function rebuildCategoryMap() {
+    mergedCategoryMap = {};
+    for (var b = 0; b < App.CATEGORIES.length; b++) {
+      mergedCategoryMap[App.CATEGORIES[b].id] = App.CATEGORIES[b];
+    }
+    for (var c = 0; c < customCategories.length; c++) {
+      var item = customCategories[c];
+      if (item && item.id && !App.CATEGORY_MAP[item.id]) {
+        mergedCategoryMap[item.id] = item;
+      }
+    }
+  }
+  rebuildCategoryMap();
+
+  App.setCustomCategories = function (list) {
+    customCategories = [];
+    if (Array.isArray(list)) {
+      for (var c = 0; c < list.length; c++) {
+        var raw = list[c];
+        if (!raw || typeof raw.id !== 'string') continue;
+        var cleanId = raw.id.trim();
+        if (!cleanId || App.CATEGORY_MAP[cleanId]) continue;
+        var color = (typeof raw.color === 'string' && raw.color) ? raw.color : App.CUSTOM_CATEGORY_PALETTE[0].color;
+        var tint = (typeof raw.tint === 'string' && raw.tint) ? raw.tint : App.CUSTOM_CATEGORY_PALETTE[0].tint;
+        customCategories.push({
+          id: cleanId,
+          label: (typeof raw.label === 'string' && raw.label.trim()) ? raw.label.trim() : cleanId,
+          color: color,
+          tint: tint,
+          icon: App.CUSTOM_CATEGORY_ICON,
+          isCustom: true
+        });
+      }
+    }
+    rebuildCategoryMap();
+  };
+
+  App.getAllExpenseCategories = function () {
+    return App.CATEGORIES.concat(customCategories);
+  };
+
+  App.isBuiltInCategory = function (catId) {
+    return Boolean(App.CATEGORY_MAP[catId]);
+  };
+
   App.getCategoryMeta = function (catId) {
-    return App.CATEGORY_MAP[catId] || App.CATEGORY_MAP['أخرى'];
+    return mergedCategoryMap[catId] || App.CATEGORY_MAP['أخرى'];
   };
 
   App.isValidCategory = function (catId) {
-    return Boolean(App.CATEGORY_MAP[catId]);
+    return Boolean(mergedCategoryMap[catId]);
+  };
+
+  App.INCOME_CATEGORIES = [
+    {
+      id: 'مرتب',
+      label: 'مرتب',
+      color: '#10B981',
+      tint: 'rgba(16, 185, 129, 0.16)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="18" y1="12" x2="18.01" y2="12"/></svg>'
+    },
+    {
+      id: 'شغل حر',
+      label: 'شغل حر',
+      color: '#38BDF8',
+      tint: 'rgba(56, 189, 248, 0.16)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><rect x="8" y="4" width="8" height="3" rx="1"/><line x1="3" y1="12" x2="21" y2="12"/></svg>'
+    },
+    {
+      id: 'بيع حاجة',
+      label: 'بيع حاجة',
+      color: '#F59E0B',
+      tint: 'rgba(245, 158, 11, 0.16)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 12 4 20 12 12 20 4 12 4 4"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>'
+    },
+    {
+      id: 'هدية',
+      label: 'هدية',
+      color: '#EC4899',
+      tint: 'rgba(236, 72, 153, 0.16)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><rect x="5" y="12" width="14" height="8" rx="1"/><line x1="12" y1="8" x2="12" y2="20"/><circle cx="9.5" cy="6" r="2"/><circle cx="14.5" cy="6" r="2"/></svg>'
+    },
+    {
+      id: 'أخرى',
+      label: 'أخرى',
+      color: '#64748B',
+      tint: 'rgba(100, 116, 139, 0.18)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg>'
+    }
+  ];
+
+  App.INCOME_CATEGORY_MAP = {};
+  for (var ic = 0; ic < App.INCOME_CATEGORIES.length; ic++) {
+    App.INCOME_CATEGORY_MAP[App.INCOME_CATEGORIES[ic].id] = App.INCOME_CATEGORIES[ic];
+  }
+
+  App.getIncomeCategoryMeta = function (catId) {
+    return App.INCOME_CATEGORY_MAP[catId] || App.INCOME_CATEGORY_MAP['أخرى'];
+  };
+
+  App.isValidIncomeCategory = function (catId) {
+    return Boolean(App.INCOME_CATEGORY_MAP[catId]);
+  };
+
+  App.getEntryCategoryMeta = function (type, catId) {
+    return type === 'income' ? App.getIncomeCategoryMeta(catId) : App.getCategoryMeta(catId);
   };
 
   App.pad2 = function (num) {
@@ -155,6 +274,44 @@
     return monthKey + '-' + App.pad2(safeDay);
   };
 
+  App.shiftDaysISO = function (isoDate, deltaDays) {
+    var parts = String(isoDate).split('-');
+    var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]) + deltaDays);
+    return dt.getFullYear() + '-' + App.pad2(dt.getMonth() + 1) + '-' + App.pad2(dt.getDate());
+  };
+
+  App.getLastDayOfMonthISO = function (monthKey) {
+    return monthKey + '-' + App.pad2(App.daysInMonth(monthKey));
+  };
+
+  App.getWeekdayFromISO = function (isoDate) {
+    if (!App.isValidISODate(isoDate)) return 0;
+    var parts = isoDate.split('-');
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay();
+  };
+
+  App.formatRecurringSchedule = function (rule) {
+    if (!rule) return 'يتضاف تلقائياً';
+    var freq = rule.frequency || 'monthly';
+    if (freq === 'weekly') {
+      var wd = (typeof rule.weekday === 'number' && rule.weekday >= 0 && rule.weekday <= 6) ? rule.weekday : 0;
+      return 'يتضاف كل يوم ' + App.WEEKDAY_NAMES[wd];
+    }
+    if (freq === 'yearly') {
+      var mIdx = Math.max(1, Math.min(12, Number(rule.monthOfYear) || 1)) - 1;
+      var dNum = Math.max(1, Math.min(31, Number(rule.dayOfMonth) || 1));
+      return 'يتضاف كل سنة في ' + dNum + ' ' + App.MONTH_NAMES[mIdx];
+    }
+    var dom = Math.max(1, Math.min(31, Number(rule.dayOfMonth) || 1));
+    return 'يتضاف كل يوم ' + dom + ' من الشهر';
+  };
+
+  App.formatRecurringShortTag = function (frequency) {
+    if (frequency === 'weekly') return 'ثابت أسبوعياً';
+    if (frequency === 'yearly') return 'ثابت سنوياً';
+    return 'ثابت شهرياً';
+  };
+
   App.formatMonthLabel = function (monthKey) {
     var parsed = App.parseMonthKey(monthKey);
     return App.MONTH_NAMES[parsed.month - 1] + ' ' + parsed.year;
@@ -201,6 +358,14 @@
     if (count === 2) return 'مصروفين';
     if (count >= 3 && count <= 10) return count + ' مصاريف';
     return count + ' مصروف';
+  };
+
+  App.formatEntryCount = function (count) {
+    if (count === 0) return '0 عمليات';
+    if (count === 1) return 'عملية واحدة';
+    if (count === 2) return 'عمليتين';
+    if (count >= 3 && count <= 10) return count + ' عمليات';
+    return count + ' عملية';
   };
 
   App.formatDaysCount = function (days) {
