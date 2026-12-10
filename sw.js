@@ -1,5 +1,5 @@
 // Bump this number on every update, or phones keep the old version
-var CACHE_NAME = 'masroufi-cache-v3';
+var CACHE_NAME = 'masroufi-cache-v4';
 
 var CORE_ASSETS = [
   './',
@@ -9,6 +9,7 @@ var CORE_ASSETS = [
   './js/store.js',
   './js/parser.js',
   './js/charts.js',
+  './js/backup.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

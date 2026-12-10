@@ -67,6 +67,7 @@
               <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
             </svg>
             <span class="btn-label">البيانات</span>
+            <span class="nudge-dot" id="backupNudgeDot" hidden aria-hidden="true"></span>
           </button>
 
           <button type="button" class="icon-btn" id="btnToggleTheme" title="تغيير الوضع (فاتح / غامق)" aria-label="تغيير الوضع الليلي">
@@ -156,10 +157,10 @@
 
       <!-- OVERVIEW VIEW -->
       <div id="overviewView" class="view-stack">
-      <!-- Hero Summary & Budget Row -->
-      <section class="summary-grid" aria-label="ملخص الشهر والميزانية">
+      <!-- Hero Summary, Running Balance & Budget Row -->
+      <section class="summary-grid" id="summaryGridSection" aria-label="ملخص الشهر والرصيد والميزانية">
         <!-- Hero Totals Card -->
-        <article class="card hero-card">
+        <article class="card hero-card" id="cardHero" data-card-id="hero">
           <div class="hero-top">
             <span class="hero-label">إجمالي مصاريف الشهر</span>
             <span class="hero-currency-tag">جنيه مصري (EGP)</span>
@@ -168,6 +169,7 @@
             <span class="hero-amount" id="monthTotalAmount">0</span>
             <span class="hero-unit">ج.م</span>
           </div>
+          <p class="hero-net-line" id="heroNetLine" hidden></p>
           <div class="hero-metrics">
             <div class="metric-box">
               <span class="metric-label">عدد المصاريف</span>
@@ -181,8 +183,40 @@
           </div>
         </article>
 
+        <!-- Running Balance Card -->
+        <article class="card balance-card" id="cardBalance" data-card-id="balance">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">الرصيد التراكمي</h3>
+              <p class="card-subtitle">صافي رصيدك حتى آخر الشهر</p>
+            </div>
+            <button type="button" class="link-btn" id="btnOpenOpeningBalance" aria-label="تعديل الرصيد الابتدائي">تعديل الرصيد الابتدائي</button>
+          </div>
+
+          <div class="balance-headline-wrap">
+            <strong class="balance-headline" id="balanceRunningValue"><span dir="ltr">0</span> ج.م</strong>
+          </div>
+
+          <div class="balance-sub-rows">
+            <div class="balance-sub-item">
+              <span class="balance-sub-label">دخل الشهر</span>
+              <strong class="balance-sub-val is-income" id="balanceIncomeValue">0 ج.م</strong>
+            </div>
+            <div class="balance-sub-item">
+              <span class="balance-sub-label">مصروف الشهر</span>
+              <strong class="balance-sub-val" id="balanceExpenseValue">0 ج.م</strong>
+            </div>
+            <div class="balance-sub-item">
+              <span class="balance-sub-label">صافي الشهر</span>
+              <strong class="balance-sub-val" id="balanceNetValue"><span dir="ltr">0</span> ج.م</strong>
+            </div>
+          </div>
+
+          <p class="balance-hint" id="balanceEmptyHint" hidden>سجّل دخلك عشان تعرف فاضلك كام، مش بس صرفت كام.</p>
+        </article>
+
         <!-- Monthly Budget Card -->
-        <article class="card budget-card">
+        <article class="card budget-card" id="cardBudget" data-card-id="budget">
           <div class="card-header-row">
             <div>
               <h3 class="card-title">ميزانية الشهر</h3>
@@ -217,26 +251,30 @@
       </section>
 
       <!-- Main 2-Column Dashboard Grid -->
-      <section class="dashboard-grid">
-        <!-- Category Breakdown & Chart -->
-        <article class="card breakdown-card">
-          <div class="card-header-row">
-            <div>
-              <h3 class="card-title">توزيع المصاريف حسب الفئة</h3>
-              <p class="card-subtitle">اضغط على أي فئة لفلترة القائمة</p>
+      <section class="dashboard-grid" id="dashboardGridSection">
+        <!-- Category Breakdown & Chart + Category Budget Alerts -->
+        <div class="breakdown-col" id="cardBreakdown" data-card-id="breakdown">
+          <article class="card breakdown-card">
+            <div class="card-header-row">
+              <div>
+                <h3 class="card-title">توزيع المصاريف حسب الفئة</h3>
+                <p class="card-subtitle">اضغط على أي فئة لفلترة القائمة</p>
+              </div>
+              <div class="segmented-control" role="tablist" aria-label="نوع الرسم البياني">
+                <button type="button" class="seg-btn active" id="btnChartDonut" data-chart="donut" role="tab" aria-selected="true">دائري</button>
+                <button type="button" class="seg-btn" id="btnChartBar" data-chart="bar" role="tab" aria-selected="false">أعمدة</button>
+              </div>
             </div>
-            <div class="segmented-control" role="tablist" aria-label="نوع الرسم البياني">
-              <button type="button" class="seg-btn active" id="btnChartDonut" data-chart="donut" role="tab" aria-selected="true">دائري</button>
-              <button type="button" class="seg-btn" id="btnChartBar" data-chart="bar" role="tab" aria-selected="false">أعمدة</button>
-            </div>
-          </div>
 
-          <div id="chartContainer" class="chart-container"></div>
-          <div id="categoryBreakdownList" class="breakdown-list"></div>
-        </article>
+            <div id="chartContainer" class="chart-container"></div>
+            <div id="categoryBreakdownList" class="breakdown-list"></div>
+          </article>
 
-        <!-- Expense List with Search & Filter -->
-        <article class="card expenses-card">
+          <div id="categoryBudgetAlerts" class="cat-budget-alerts" aria-live="polite" hidden></div>
+        </div>
+
+        <!-- Expense & Income List with Search & Filter -->
+        <article class="card expenses-card" id="cardList" data-card-id="list">
           <div class="card-header-row">
             <div>
               <h3 class="card-title">مصاريف الشهر</h3>
@@ -253,7 +291,7 @@
             </div>
           </div>
 
-          <!-- Search & Category Filter Controls -->
+          <!-- Search, Type & Category Filter Controls -->
           <div class="list-controls">
             <div class="search-box">
               <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -264,7 +302,14 @@
               <button type="button" id="btnClearSearch" class="search-clear" aria-label="مسح البحث" hidden>&times;</button>
             </div>
 
+            <div class="type-filter-bar" id="typeFilterGroup" role="tablist" aria-label="فلترة حسب النوع">
+              <button type="button" class="type-filter-btn active" id="btnTypeAll" data-type="all" role="tab" aria-selected="true">الكل</button>
+              <button type="button" class="type-filter-btn" id="btnTypeExpense" data-type="expense" role="tab" aria-selected="false">مصاريف</button>
+              <button type="button" class="type-filter-btn" id="btnTypeIncome" data-type="income" role="tab" aria-selected="false">دخل</button>
+            </div>
+
             <div class="category-chips" id="categoryFilterChips" role="group" aria-label="فلترة حسب الفئة"></div>
+            <div class="category-chips income-chips-row" id="incomeCategoryFilterChips" role="group" aria-label="فلترة حسب فئة الدخل" hidden></div>
           </div>
 
           <!-- Active Filter Summary Strip -->
@@ -331,6 +376,17 @@
           </article>
         </div>
 
+        <!-- Income vs Expense Last 6 Months -->
+        <article class="card">
+          <div class="card-header-row">
+            <div>
+              <h3 class="card-title">الدخل مقابل المصروف، آخر ٦ شهور</h3>
+              <p class="card-subtitle" id="incomeExpenseBalanceSub">الرصيد التراكمي: 0 ج.م</p>
+            </div>
+          </div>
+          <div id="incomeExpenseChartContainer"></div>
+        </article>
+
         <!-- Top 5 Expenses of the Month -->
         <article class="card">
           <div class="card-header-row">
@@ -362,6 +418,12 @@
       </div>
       <form id="expenseForm" class="modal-body" novalidate>
         <input type="hidden" id="expId">
+        <input type="hidden" id="expType" value="expense">
+
+        <div class="entry-type-switch" id="entryTypeGroup" role="tablist" aria-label="نوع العملية">
+          <button type="button" class="entry-type-btn active" id="btnEntryTypeExpense" data-entry-type="expense" role="tab" aria-selected="true">مصروف</button>
+          <button type="button" class="entry-type-btn" id="btnEntryTypeIncome" data-entry-type="income" role="tab" aria-selected="false">دخل</button>
+        </div>
 
         <div class="form-group">
           <label for="expAmount" class="form-label">المبلغ (ج.م) <span class="req">*</span></label>
@@ -394,7 +456,7 @@
         <div class="recurring-toggle-card">
           <label class="switch-row" for="expRecurring">
             <div class="switch-info">
-              <strong class="switch-title">مصروف شهري ثابت (متكرر)</strong>
+              <strong class="switch-title" id="expRecurringTitle">مصروف شهري ثابت (متكرر)</strong>
               <span class="switch-desc" id="expRecurringHint">يتضاف تلقائياً في كل شهر جديد (زي الإيجار أو الاشتراكات)</span>
             </div>
             <div class="switch-control">
@@ -402,6 +464,36 @@
               <span class="switch-slider"></span>
             </div>
           </label>
+
+          <div class="rec-schedule-options" id="recurringScheduleOptions" hidden>
+            <input type="hidden" id="expFrequency" value="monthly">
+            <div class="segmented-control rec-freq-picker" id="recFreqGroup" role="tablist" aria-label="تكرار العملية">
+              <button type="button" class="seg-btn active" id="recFreqMonthly" data-freq="monthly" role="tab" aria-selected="true">كل شهر</button>
+              <button type="button" class="seg-btn" id="recFreqWeekly" data-freq="weekly" role="tab" aria-selected="false">كل أسبوع</button>
+              <button type="button" class="seg-btn" id="recFreqYearly" data-freq="yearly" role="tab" aria-selected="false">كل سنة</button>
+            </div>
+
+            <div class="rec-detail-row" id="recDayOfMonthWrap">
+              <label for="expRecDayOfMonth" class="form-label">يوم الشهر</label>
+              <input type="number" id="expRecDayOfMonth" class="form-input form-input-sm" min="1" max="31" value="1" inputmode="numeric">
+            </div>
+
+            <div class="rec-detail-row" id="recWeekdayWrap" hidden>
+              <label for="expRecWeekday" class="form-label">يوم الأسبوع</label>
+              <select id="expRecWeekday" class="form-input form-input-sm" aria-label="اختر يوم الأسبوع"></select>
+            </div>
+
+            <div class="rec-detail-row rec-yearly-row" id="recYearlyWrap" hidden>
+              <div class="form-group">
+                <label for="expRecYearDay" class="form-label">اليوم</label>
+                <input type="number" id="expRecYearDay" class="form-input form-input-sm" min="1" max="31" value="1" inputmode="numeric">
+              </div>
+              <div class="form-group">
+                <label for="expRecYearMonth" class="form-label">الشهر</label>
+                <select id="expRecYearMonth" class="form-input form-input-sm" aria-label="اختر الشهر"></select>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="modal-footer">
@@ -423,7 +515,7 @@
         <div class="form-group">
           <label for="budgetAmountInput" class="form-label">قيمة الميزانية (ج.م)</label>
           <div class="amount-input-wrap">
-            <input type="number" id="budgetAmountInput" class="form-input amount-input" placeholder="مثلاً: 10000" step="1" min="1" inputmode="decimal" required>
+            <input type="number" id="budgetAmountInput" class="form-input amount-input" placeholder="مثلاً: 10000" step="1" min="1" inputmode="decimal">
             <span class="amount-suffix">ج.م</span>
           </div>
           <p class="field-error" id="budgetError" hidden></p>
@@ -447,6 +539,12 @@
               </div>
             </label>
           </div>
+        </div>
+
+        <div class="form-group cat-budgets-section" id="categoryBudgetsSection">
+          <span class="form-label">ميزانية لكل فئة</span>
+          <span class="field-hint">اختياري — سيب الخانة فاضية لو مش عايز حد أقصى للفئة.</span>
+          <div id="categoryBudgetInputsList" class="cat-budget-inputs-list"></div>
         </div>
 
         <div class="modal-footer modal-footer-split">
@@ -486,15 +584,42 @@
         <button type="button" class="modal-close" data-close-modal="dataModal" aria-label="إغلاق">&times;</button>
       </div>
       <div class="modal-body data-modal-body">
+        <div id="backupNudgeBanner" class="backup-nudge-banner" hidden>
+          <p class="backup-nudge-text">نسختك الاحتياطية على الجهاز ده بس. نزّل ملف JSON واحفظه بره الموبايل.</p>
+          <div class="backup-nudge-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnNudgeExport">نزّل ملف JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnNudgeDismiss" aria-label="إخفاء التنبيه لمدة 3 أيام">بعدين (3 أيام)</button>
+          </div>
+        </div>
+
         <div class="storage-summary" id="storageSummaryBox"></div>
+
+        <!-- Automatic Snapshots Card -->
+        <div class="data-action-card auto-backup-card" id="autoBackupCard">
+          <div class="data-action-top">
+            <div class="data-action-text">
+              <h4>النسخ التلقائية</h4>
+              <p id="autoBackupSummary">جاري فحص النسخ التلقائية...</p>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" id="btnToggleSnapshots" aria-label="عرض واستعادة النسخ التلقائية">استعادة</button>
+          </div>
+          <div id="snapshotsListWrap" class="snapshots-list-wrap" hidden>
+            <div id="snapshotsList" class="snapshots-list" aria-live="polite"></div>
+          </div>
+        </div>
 
         <div class="data-action-card">
           <div class="data-action-text">
             <h4>تصدير نسخة احتياطية (JSON)</h4>
-            <p>نزّل ملف فيه كل مصاريفك، الميزانيات، والمصاريف الثابتة عشان تحتفظ بيهم أو تنقلهم لجهاز تاني.</p>
+            <p>نزّل ملف فيه كل مصاريفك، الدخل، الميزانيات، والفئات عشان تحتفظ بيهم أو تنقلهم لجهاز تاني.</p>
           </div>
-          <button type="button" class="btn btn-primary" id="btnExportJson">تصدير JSON</button>
+          <div class="export-action-btns">
+            <button type="button" class="btn btn-primary" id="btnExportJson">تصدير JSON</button>
+            <button type="button" class="btn btn-soft" id="btnShareJson" hidden aria-label="مشاركة ملف النسخة الاحتياطية">مشاركة الملف</button>
+          </div>
         </div>
+
+        <p class="drive-notice" id="driveNoticeText">الرفع التلقائي على Google Drive محتاج تسجيل التطبيق عند جوجل، مش جزء من النسخة دي.</p>
 
         <div class="data-action-card">
           <div class="data-action-text">
@@ -512,6 +637,48 @@
             <button type="button" class="btn btn-soft btn-sm" id="btnImportMerge">دمج مع البيانات الحالية</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btnImportCancel">إلغاء</button>
           </div>
+        </div>
+
+        <!-- Categories Manager Card -->
+        <div class="data-section-card" id="categoriesManagerCard">
+          <div class="data-action-text">
+            <h4>الفئات</h4>
+            <p>ضيف فئات مصاريف جديدة ليك أو اخفي أي فئة أساسية مش بتستخدمها.</p>
+          </div>
+
+          <form id="customCatForm" class="custom-cat-form" novalidate>
+            <input type="hidden" id="customCatEditId">
+            <div class="custom-cat-row">
+              <label for="customCatNameInput" class="sr-only">اسم الفئة</label>
+              <input type="text" id="customCatNameInput" class="form-input form-input-sm" maxlength="32" placeholder="اسم الفئة الجديدة (مثلاً: مدرسة، عربية...)">
+              <button type="submit" class="btn btn-primary btn-sm" id="btnSaveCustomCat">إضافة</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnCancelCustomCatEdit" hidden>إلغاء</button>
+            </div>
+            <div class="color-swatch-row" id="customCatColorRow" role="radiogroup" aria-label="اختر لون الفئة"></div>
+            <p class="field-error" id="customCatError" hidden></p>
+          </form>
+
+          <div class="cat-manager-block">
+            <span class="cat-manager-heading">فئاتك المخصصة</span>
+            <div id="customCategoriesList" class="cat-manager-list" aria-live="polite"></div>
+          </div>
+
+          <div class="cat-manager-block">
+            <span class="cat-manager-heading">الفئات الأساسية</span>
+            <div id="builtInCategoriesList" class="cat-manager-list"></div>
+          </div>
+        </div>
+
+        <!-- Home Screen Card Order Manager -->
+        <div class="data-section-card" id="layoutOrderCard">
+          <div class="data-action-top">
+            <div class="data-action-text">
+              <h4>ترتيب بطاقات الشاشة الرئيسية</h4>
+              <p>طلّع أو نزّل أي بطاقة عشان ترتب الشاشة الرئيسية على مزاجك.</p>
+            </div>
+            <button type="button" class="link-btn" id="btnResetLayoutOrder" aria-label="رجوع للترتيب الافتراضي">رجوع للافتراضي</button>
+          </div>
+          <div id="layoutOrderList" class="layout-order-list" aria-live="polite"></div>
         </div>
 
         <div class="data-action-card danger-card">
@@ -543,6 +710,31 @@
     </div>
   </div>
 
+  <!-- MODAL 6: Opening Balance -->
+  <div class="modal-backdrop" id="openingBalanceModal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="openingBalanceModalTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h3 id="openingBalanceModalTitle">تعديل الرصيد الابتدائي</h3>
+        <button type="button" class="modal-close" data-close-modal="openingBalanceModal" aria-label="إغلاق">&times;</button>
+      </div>
+      <form id="openingBalanceForm" class="modal-body" novalidate>
+        <p class="modal-intro">الرصيد اللي كان معاك قبل ما تبدأ تسجل في مصروفي. تعديله مش بيغيّر أي مصاريف أو دخل مسجل.</p>
+        <div class="form-group">
+          <label for="openingBalanceInput" class="form-label">الرصيد الابتدائي (ج.م)</label>
+          <div class="amount-input-wrap">
+            <input type="number" id="openingBalanceInput" class="form-input amount-input" placeholder="0" step="0.01" inputmode="decimal">
+            <span class="amount-suffix">ج.م</span>
+          </div>
+          <p class="field-error" id="openingBalanceError" hidden></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="openingBalanceModal">إلغاء</button>
+          <button type="submit" class="btn btn-primary">حفظ الرصيد</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Stack -->
   <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
@@ -550,6 +742,7 @@
   <script defer src="js/store.js"></script>
   <script defer src="js/parser.js"></script>
   <script defer src="js/charts.js"></script>
+  <script defer src="js/backup.js"></script>
   <script defer src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
