@@ -384,6 +384,29 @@
       .replace(/'/g, '&#39;');
   };
 
+  App.isSafeCssColor = function (val) {
+    if (typeof val !== 'string') return false;
+    var s = val.trim();
+    if (!s || s.length > 64) return false;
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s)) {
+      return true;
+    }
+    if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(s)) {
+      return true;
+    }
+    return false;
+  };
+
+  App.isoTimestampToLocalDateISO = function (iso) {
+    if (!iso || typeof iso !== 'string') return '';
+    var dt = new Date(iso);
+    if (!isFinite(dt.getTime())) {
+      var fallback = iso.slice(0, 10);
+      return App.isValidISODate(fallback) ? fallback : '';
+    }
+    return dt.getFullYear() + '-' + App.pad2(dt.getMonth() + 1) + '-' + App.pad2(dt.getDate());
+  };
+
   App.createId = function (prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
   };

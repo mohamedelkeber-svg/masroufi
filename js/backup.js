@@ -251,10 +251,13 @@
   function createSnapshot(reason) {
     var safeReason = reason || 'daily';
     return checkStoragePressure().then(function (lowSpace) {
-      if (lowSpace) {
-        return pruneSnapshots().then(function () {
-          return { ok: false, skipped: 'storage-pressure' };
-        });
+      if (!lowSpace) return false;
+      return pruneSnapshots().then(function () {
+        return checkStoragePressure();
+      });
+    }).then(function (stillLowSpace) {
+      if (stillLowSpace) {
+        return { ok: false, skipped: 'storage-pressure' };
       }
 
       var payload = App.Store.exportPayload();
@@ -433,7 +436,7 @@
     }).catch(function () {
       // IndexedDB unavailable; mirror current state quietly if no snapshot recorded today
       var meta = App.Store.getBackupMeta();
-      if (!meta.lastSnapshotAt || meta.lastSnapshotAt.slice(0, 10) !== todayId) {
+      if (!meta.lastSnapshotAt || App.isoTimestampToLocalDateISO(meta.lastSnapshotAt) !== todayId) {
         createSnapshot('daily');
       }
     });

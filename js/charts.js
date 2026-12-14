@@ -6,6 +6,13 @@
 
   var App = root.Masroufi = root.Masroufi || {};
 
+  function safeColor(val, fallback) {
+    if (App.isSafeCssColor && App.isSafeCssColor(val)) {
+      return val.trim();
+    }
+    return fallback || '#64748B';
+  }
+
   function renderDonut(container, breakdown, total, selectedCategory, onSelectCategory) {
     var size = 220;
     var cx = size / 2;
@@ -33,10 +40,11 @@
     if (breakdown.length === 1) {
       var single = breakdown[0];
       var isSingleActive = selectedCategory === single.category;
+      var singleColor = safeColor(single.meta.color);
       segmentsSvg = '<circle class="donut-segment' + (isSingleActive ? ' is-active' : '') + '"' +
         ' data-cat="' + App.escapeHtml(single.category) + '"' +
         ' cx="' + cx + '" cy="' + cy + '" r="' + radius + '"' +
-        ' fill="transparent" stroke="' + single.meta.color + '" stroke-width="24">' +
+        ' fill="transparent" stroke="' + singleColor + '" stroke-width="24">' +
         '<title>' + App.escapeHtml(single.meta.label) + ': ' + App.formatEGP(single.amount) + ' (' + single.percentage + '%)</title>' +
         '</circle>';
     } else {
@@ -48,12 +56,13 @@
         var dashLen = Math.max(2, segLen - gap);
         var isActive = selectedCategory === item.category;
         var opacity = (selectedCategory && selectedCategory !== 'all' && !isActive) ? '0.35' : '1';
+        var itemColor = safeColor(item.meta.color);
 
         segmentsSvg += '<circle class="donut-segment' + (isActive ? ' is-active' : '') + '"' +
           ' data-cat="' + App.escapeHtml(item.category) + '"' +
           ' cx="' + cx + '" cy="' + cy + '" r="' + radius + '"' +
           ' fill="transparent"' +
-          ' stroke="' + item.meta.color + '"' +
+          ' stroke="' + itemColor + '"' +
           ' stroke-width="24"' +
           ' stroke-dasharray="' + dashLen.toFixed(2) + ' ' + circumference.toFixed(2) + '"' +
           ' stroke-dashoffset="' + (-offset).toFixed(2) + '"' +
@@ -94,11 +103,12 @@
       var item = breakdown[i];
       var pctOfMax = maxAmt > 0 ? Math.max(4, (item.amount / maxAmt) * 100) : 0;
       var isActive = selectedCategory === item.category;
+      var barColor = safeColor(item.meta.color);
       html +=
         '<div class="bar-row' + (isActive ? ' is-active' : '') + '" data-cat="' + App.escapeHtml(item.category) + '" tabindex="0" role="button">' +
           '<span class="bar-cat-label">' + App.escapeHtml(item.meta.label) + '</span>' +
           '<div class="bar-track">' +
-            '<div class="bar-fill" style="width:' + pctOfMax.toFixed(1) + '%; background:' + item.meta.color + ';"></div>' +
+            '<div class="bar-fill" style="width:' + pctOfMax.toFixed(1) + '%; background:' + barColor + ';"></div>' +
           '</div>' +
           '<span class="bar-val">' + item.percentage + '%</span>' +
         '</div>';
@@ -125,7 +135,6 @@
   function compactVal(v) {
     if (!v || v <= 0) return '0';
     if (v >= 1000000) return (Math.round((v / 1000000) * 10) / 10) + 'M';
-    if (v >= 10000) return (Math.round((v / 1000) * 10) / 10) + 'k';
     if (v >= 1000) return (Math.round((v / 1000) * 10) / 10) + 'k';
     return String(Math.round(v));
   }
@@ -236,21 +245,25 @@
       gridSvg += '<line x1="' + padX + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padX) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="' + (g === 2 ? '0' : '3 4') + '"></line>';
     }
 
+    var dayByNum = {};
     var barsSvg = '';
     for (var i = 0; i < count; i++) {
       var d = dailySpending[i];
-      var centerX = padX + (slotW * i) + (slotW / 2);
+      dayByNum[d.day] = d;
+      var slotX = padX + (slotW * i);
+      var centerX = slotX + (slotW / 2);
       var bx = centerX - (barW / 2);
       var isPeak = d.day === peakDay.day && d.total > 0;
       var bh = d.total > 0 ? Math.max(5, (d.total / maxTotal) * plotH) : 2.5;
       var by = padTop + plotH - bh;
       var fill = d.total <= 0 ? 'var(--border)' : (isPeak ? 'var(--warning)' : 'var(--accent)');
-      var tip = 'يوم ' + d.day + ' ' + (monthLabel || '') + ': ' + App.formatEGP(d.total) + (d.count > 0 ? (' (' + App.formatExpenseCount(d.count) + ')') : '');
+      var tip = 'يوم ' + d.day + ' ' + (monthLabel || '') + ': ' + App.formatEGP(d.total) + (d.count > 0 ? (' (' + App.formatExpenseCount(d.count) + ')') : ' (بدون مصاريف)');
 
       barsSvg +=
-        '<g class="svg-day-bar">' +
+        '<g class="svg-day-bar' + (isPeak ? ' is-active-day' : '') + '" data-day="' + d.day + '" tabindex="0" role="button" aria-label="' + App.escapeHtml(tip) + '">' +
           '<title>' + App.escapeHtml(tip) + '</title>' +
-          '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + fill + '"></rect>' +
+          '<rect class="svg-day-hit" x="' + slotX.toFixed(1) + '" y="' + padTop + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"></rect>' +
+          '<rect class="svg-day-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + fill + '"></rect>' +
         '</g>';
 
       if (d.day === 1 || (d.day % 5 === 0 && (count - d.day) >= 3) || d.day === count) {
@@ -258,13 +271,42 @@
       }
     }
 
+    var defaultInfo = 'اضغط على أي يوم لمعرفة تفاصيله • الأعلى: يوم ' + peakDay.day + ' (' + App.formatEGP(peakDay.total) + ')';
     container.innerHTML =
+      '<div class="daily-tap-readout" aria-live="polite">' + App.escapeHtml(defaultInfo) + '</div>' +
       '<div class="svg-chart-box">' +
         '<svg class="report-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="رسم بياني للصرف اليومي خلال الشهر">' +
           gridSvg +
           barsSvg +
         '</svg>' +
       '</div>';
+
+    var readout = container.querySelector('.daily-tap-readout');
+    var dayGroups = container.querySelectorAll('.svg-day-bar');
+    function selectDay(dayNum) {
+      var info = dayByNum[dayNum];
+      if (!info || !readout) return;
+      for (var k = 0; k < dayGroups.length; k++) {
+        var isMatch = Number(dayGroups[k].getAttribute('data-day')) === dayNum;
+        dayGroups[k].classList.toggle('is-active-day', isMatch);
+      }
+      readout.textContent =
+        'يوم ' + info.day + ' ' + (monthLabel || '') + ': ' +
+        App.formatEGP(info.total) +
+        (info.count > 0 ? (' • ' + App.formatExpenseCount(info.count)) : ' • مفيش مصاريف في اليوم ده');
+    }
+
+    for (var dg = 0; dg < dayGroups.length; dg++) {
+      dayGroups[dg].addEventListener('click', function () {
+        selectDay(Number(this.getAttribute('data-day')));
+      });
+      dayGroups[dg].addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          selectDay(Number(this.getAttribute('data-day')));
+        }
+      });
+    }
   }
 
   function renderIncomeExpenseSixMonthBar(container, sixMonths, onSelectMonth) {

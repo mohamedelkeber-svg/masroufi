@@ -44,11 +44,28 @@
     customCatPaletteIdx: 0,
     snapshotsExpanded: false,
     lastExportedFile: null,
-    layoutOrder: DEFAULT_LAYOUT_ORDER.slice()
+    layoutOrder: DEFAULT_LAYOUT_ORDER.slice(),
+    confirmCancelHandler: null
   };
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function safeColor(val, fallback) {
+    if (App.isSafeCssColor && App.isSafeCssColor(val)) {
+      return val.trim();
+    }
+    return fallback || '#64748B';
+  }
+
+  function ensureBackGuard() {
+    if (!root.history || typeof root.history.pushState !== 'function') return;
+    try {
+      if (!root.history.state || !root.history.state.masroufiGuard) {
+        root.history.pushState({ masroufiGuard: true }, '');
+      }
+    } catch (e) {}
   }
 
   /* ---------- Toast Notifications ---------- */
@@ -247,7 +264,7 @@
       }
 
       $('quickEntryInput').value = '';
-      var expMonth = parsed.date.slice(0, 7);
+      var expMonth = (savedExp && savedExp.date ? savedExp.date : parsed.date).slice(0, 7);
       if (expMonth !== ui.selectedMonth) {
         ui.selectedMonth = expMonth;
         ui.selectedCategoryFilter = null;
@@ -345,6 +362,9 @@
   function openModal(id, focusElId) {
     var modal = $(id);
     if (!modal) return;
+    if (modal.hidden) {
+      ensureBackGuard();
+    }
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
     ui.activeModalId = id;
@@ -362,6 +382,11 @@
     if (!modal) return;
     modal.hidden = true;
     modal.setAttribute('aria-hidden', 'true');
+    if (id === 'confirmModal' && typeof ui.confirmCancelHandler === 'function') {
+      var cancelFn = ui.confirmCancelHandler;
+      ui.confirmCancelHandler = null;
+      cancelFn();
+    }
     if (ui.activeModalId === id) ui.activeModalId = null;
     // Restore scroll if no other modals are open
     var openModals = document.querySelectorAll('.modal-backdrop:not([hidden])');
@@ -375,6 +400,11 @@
     for (var i = 0; i < modals.length; i++) {
       modals[i].hidden = true;
       modals[i].setAttribute('aria-hidden', 'true');
+    }
+    if (typeof ui.confirmCancelHandler === 'function') {
+      var cancelFn = ui.confirmCancelHandler;
+      ui.confirmCancelHandler = null;
+      cancelFn();
     }
     ui.activeModalId = null;
     document.body.style.overflow = '';
@@ -430,7 +460,7 @@
       html +=
         '<button type="button" class="cat-pick-btn' + (isSel ? ' active' : '') + '"' +
         ' data-cat="' + App.escapeHtml(cat.id) + '" role="radio" aria-checked="' + (isSel ? 'true' : 'false') + '">' +
-          '<span class="cat-icon-badge" style="background:' + cat.tint + '; color:' + cat.color + ';">' + cat.icon + '</span>' +
+          '<span class="cat-icon-badge" style="background:' + safeColor(cat.tint, 'rgba(100,116,139,0.14)') + '; color:' + safeColor(cat.color) + ';">' + cat.icon + '</span>' +
           '<span>' + App.escapeHtml(cat.label) + '</span>' +
         '</button>';
     }
@@ -768,7 +798,7 @@
       html +=
         '<div class="cat-budget-input-row">' +
           '<label class="cat-budget-input-label" for="catBudget_' + i + '">' +
-            '<span class="cat-budget-dot" style="background:' + cat.color + ';"></span>' +
+            '<span class="cat-budget-dot" style="background:' + safeColor(cat.color) + ';"></span>' +
             '<span>' + App.escapeHtml(cat.label) + '</span>' +
           '</label>' +
           '<input type="number" id="catBudget_' + i + '" class="cat-budget-input" data-cat-id="' + App.escapeHtml(cat.id) + '" placeholder="بدون حد" step="1" min="1" inputmode="decimal" value="' + App.escapeHtml(val) + '">' +
@@ -777,9 +807,15 @@
     listEl.innerHTML = html;
   }
 
+  function syncBudgetModalForScope(scope) {
+    var scopeAmt = Store.getBudgetForScope(scope, ui.selectedMonth);
+    $('budgetAmountInput').value = scopeAmt ? String(scopeAmt) : '';
+    renderCategoryBudgetInputs(scope);
+    $('btnRemoveBudget').hidden = !scopeAmt;
+  }
+
   function openBudgetModal() {
     var budget = Store.getBudgetForMonth(ui.selectedMonth);
-    $('budgetAmountInput').value = budget.amount ? String(budget.amount) : '';
     $('budgetError').hidden = true;
     $('budgetScopeMonthLabel').textContent = 'شهر ' + App.formatMonthLabel(ui.selectedMonth) + ' بس';
 
@@ -789,8 +825,7 @@
       radios[i].checked = (radios[i].value === scopeVal);
     }
 
-    renderCategoryBudgetInputs(scopeVal);
-    $('btnRemoveBudget').hidden = !budget.amount;
+    syncBudgetModalForScope(scopeVal);
     openModal('budgetModal', 'budgetAmountInput');
   }
 
@@ -828,11 +863,11 @@
       }
     }
 
-    var existingBudget = Store.getBudgetForMonth(ui.selectedMonth);
+    var existingScopeTotal = Store.getBudgetForScope(scope, ui.selectedMonth);
     var existingCatMap = Store.getCategoryBudgetsForScope(scope, ui.selectedMonth);
     var hadExistingCatCaps = Object.keys(existingCatMap).length > 0;
 
-    if (!hasTotal && !hasAnyCatCap && !existingBudget.amount && !hadExistingCatCaps) {
+    if (!hasTotal && !hasAnyCatCap && !existingScopeTotal && !hadExistingCatCaps) {
       $('budgetError').textContent = 'اكتب قيمة ميزانية صحيحة أكبر من صفر.';
       $('budgetError').hidden = false;
       return;
@@ -842,6 +877,8 @@
     var saved = true;
     if (hasTotal) {
       saved = Store.setBudget(amt, scope, ui.selectedMonth);
+    } else if (existingScopeTotal) {
+      saved = Store.removeBudget(scope, ui.selectedMonth);
     }
     if (saved) {
       saved = Store.setCategoryBudgets(catMap, scope, ui.selectedMonth);
@@ -855,8 +892,9 @@
   }
 
   function handleRemoveBudget() {
-    var budget = Store.getBudgetForMonth(ui.selectedMonth);
-    var saved = Store.removeBudget(budget.scope, ui.selectedMonth);
+    var checked = document.querySelector('input[name="budgetScope"]:checked');
+    var scope = checked ? checked.value : Store.getBudgetForMonth(ui.selectedMonth).scope;
+    var saved = Store.removeBudget(scope, ui.selectedMonth);
     closeModal('budgetModal');
     if (saved) showToast('تم إلغاء الميزانية', 'success');
     renderAll();
@@ -887,7 +925,7 @@
       html +=
         '<div class="recurring-rule-item">' +
           '<div class="expense-main">' +
-            '<span class="cat-icon-badge" style="background:' + meta.tint + '; color:' + meta.color + ';">' + meta.icon + '</span>' +
+            '<span class="cat-icon-badge" style="background:' + safeColor(meta.tint, 'rgba(100,116,139,0.14)') + '; color:' + safeColor(meta.color) + ';">' + meta.icon + '</span>' +
             '<div class="expense-info">' +
               '<div class="expense-title-line">' +
                 '<strong class="expense-note">' + App.escapeHtml(title) + '</strong>' +
@@ -988,30 +1026,110 @@
       var key = ui.layoutOrder[i];
       var label = LAYOUT_CARD_LABELS[key] || key;
       html +=
-        '<div class="layout-order-row">' +
-          '<span class="layout-order-name">' + (i + 1) + '. ' + App.escapeHtml(label) + '</span>' +
-          '<div class="layout-order-btns">' +
-            '<button type="button" class="layout-move-btn" data-move-dir="-1" data-move-idx="' + i + '" aria-label="طلّع ' + App.escapeHtml(label) + ' لفوق"' + (i === 0 ? ' disabled' : '') + '>&uarr;</button>' +
-            '<button type="button" class="layout-move-btn" data-move-dir="1" data-move-idx="' + i + '" aria-label="نزّل ' + App.escapeHtml(label) + ' لتحت"' + (i === ui.layoutOrder.length - 1 ? ' disabled' : '') + '>&darr;</button>' +
-          '</div>' +
+        '<div class="layout-order-row is-draggable" data-card-key="' + App.escapeHtml(key) + '" tabindex="0" role="listitem" aria-label="اسحب لترتيب ' + App.escapeHtml(label) + '">' +
+          '<span class="layout-drag-handle" aria-hidden="true">&#x283F;</span>' +
+          '<span class="layout-order-num">' + (i + 1) + '</span>' +
+          '<span class="layout-order-name">' + App.escapeHtml(label) + '</span>' +
+          '<span class="layout-drag-hint" aria-hidden="true">اسحب</span>' +
         '</div>';
     }
     wrap.innerHTML = html;
 
-    var moveBtns = wrap.querySelectorAll('.layout-move-btn');
-    for (var b = 0; b < moveBtns.length; b++) {
-      moveBtns[b].addEventListener('click', function () {
-        var idx = Number(this.getAttribute('data-move-idx'));
-        var dir = Number(this.getAttribute('data-move-dir'));
-        var target = idx + dir;
-        if (target < 0 || target >= ui.layoutOrder.length) return;
-        var tmp = ui.layoutOrder[idx];
-        ui.layoutOrder[idx] = ui.layoutOrder[target];
-        ui.layoutOrder[target] = tmp;
+    function syncOrderFromDom() {
+      var rows = wrap.querySelectorAll('.layout-order-row');
+      var next = [];
+      for (var r = 0; r < rows.length; r++) {
+        var k = rows[r].getAttribute('data-card-key');
+        if (k && LAYOUT_CARD_IDS[k]) next.push(k);
+        var numEl = rows[r].querySelector('.layout-order-num');
+        if (numEl) numEl.textContent = String(r + 1);
+      }
+      if (next.length === DEFAULT_LAYOUT_ORDER.length) {
+        ui.layoutOrder = next;
         saveLayoutOrder();
         applyCardLayoutOrder();
-        renderLayoutOrderList();
-      });
+      }
+    }
+
+    var dragState = null;
+
+    function finishDrag() {
+      if (!dragState) return;
+      var draggingRow = dragState.row;
+      draggingRow.classList.remove('is-dragging');
+      wrap.classList.remove('is-sorting');
+      dragState = null;
+      syncOrderFromDom();
+    }
+
+    function moveDraggedByClientY(clientY) {
+      if (!dragState) return;
+      var draggingRow = dragState.row;
+      var siblings = wrap.querySelectorAll('.layout-order-row');
+      for (var s = 0; s < siblings.length; s++) {
+        var sib = siblings[s];
+        if (sib === draggingRow) continue;
+        var rect = sib.getBoundingClientRect();
+        var midY = rect.top + (rect.height / 2);
+        if (clientY < midY) {
+          if (sib !== draggingRow.nextSibling) {
+            wrap.insertBefore(draggingRow, sib);
+            syncOrderFromDom();
+          }
+          return;
+        }
+      }
+      if (wrap.lastElementChild !== draggingRow) {
+        wrap.appendChild(draggingRow);
+        syncOrderFromDom();
+      }
+    }
+
+    var rows = wrap.querySelectorAll('.layout-order-row');
+    for (var idx = 0; idx < rows.length; idx++) {
+      (function (rowEl) {
+        rowEl.addEventListener('pointerdown', function (ev) {
+          if (ev.button && ev.button !== 0) return;
+          ev.preventDefault();
+          dragState = { row: rowEl, pointerId: ev.pointerId };
+          rowEl.classList.add('is-dragging');
+          wrap.classList.add('is-sorting');
+          if (typeof rowEl.setPointerCapture === 'function') {
+            try { rowEl.setPointerCapture(ev.pointerId); } catch (e) {}
+          }
+        });
+
+        rowEl.addEventListener('pointermove', function (ev) {
+          if (!dragState || dragState.row !== rowEl || dragState.pointerId !== ev.pointerId) return;
+          ev.preventDefault();
+          moveDraggedByClientY(ev.clientY);
+        });
+
+        rowEl.addEventListener('pointerup', function (ev) {
+          if (!dragState || dragState.row !== rowEl || dragState.pointerId !== ev.pointerId) return;
+          finishDrag();
+        });
+
+        rowEl.addEventListener('pointercancel', function () {
+          if (!dragState || dragState.row !== rowEl) return;
+          finishDrag();
+        });
+
+        // Keyboard accessibility: ArrowUp / ArrowDown to reorder focused card
+        rowEl.addEventListener('keydown', function (ev) {
+          if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+          ev.preventDefault();
+          if (ev.key === 'ArrowUp' && rowEl.previousElementSibling) {
+            wrap.insertBefore(rowEl, rowEl.previousElementSibling);
+            syncOrderFromDom();
+            rowEl.focus();
+          } else if (ev.key === 'ArrowDown' && rowEl.nextElementSibling) {
+            wrap.insertBefore(rowEl.nextElementSibling, rowEl);
+            syncOrderFromDom();
+            rowEl.focus();
+          }
+        });
+      })(rows[idx]);
     }
   }
 
@@ -1100,7 +1218,7 @@
         cHtml +=
           '<div class="cat-manager-row">' +
             '<div class="cat-manager-left">' +
-              '<span class="cat-icon-badge" style="background:' + c.tint + '; color:' + c.color + ';" aria-hidden="true">' + App.CUSTOM_CATEGORY_ICON + '</span>' +
+              '<span class="cat-icon-badge" style="background:' + safeColor(c.tint, 'rgba(100,116,139,0.14)') + '; color:' + safeColor(c.color) + ';" aria-hidden="true">' + App.CUSTOM_CATEGORY_ICON + '</span>' +
               '<span>' + App.escapeHtml(c.label) + '</span>' +
             '</div>' +
             '<div class="cat-manager-actions">' +
@@ -1212,7 +1330,7 @@
 
   function formatSnapshotDate(iso) {
     if (!iso) return '—';
-    var datePart = iso.slice(0, 10);
+    var datePart = App.isoTimestampToLocalDateISO(iso) || iso.slice(0, 10);
     var timePart = '';
     try {
       var dt = new Date(iso);
@@ -1238,13 +1356,23 @@
     var actions = $('confirmActions');
     actions.innerHTML = '';
 
+    var settled = false;
+    function settle(confirmed) {
+      if (settled) return;
+      settled = true;
+      ui.confirmCancelHandler = null;
+      doneCb(confirmed);
+    }
+    ui.confirmCancelHandler = function () { settle(false); };
+
     var btnOk = document.createElement('button');
     btnOk.type = 'button';
     btnOk.className = 'btn btn-primary';
     btnOk.textContent = 'أيوه، استعيد النسخة';
     btnOk.addEventListener('click', function () {
+      ui.confirmCancelHandler = null;
       closeModal('confirmModal');
-      doneCb(true);
+      settle(true);
     });
 
     var btnCancel = document.createElement('button');
@@ -1253,7 +1381,7 @@
     btnCancel.textContent = 'إلغاء';
     btnCancel.addEventListener('click', function () {
       closeModal('confirmModal');
-      doneCb(false);
+      settle(false);
     });
 
     actions.appendChild(btnOk);
@@ -1515,7 +1643,8 @@
   }
 
   function getVisibleEntries(monthItems) {
-    var q = ui.searchQuery.trim().toLowerCase();
+    var rawQ = ui.searchQuery.trim();
+    var q = rawQ ? (Parser && Parser.normalizeArabic ? Parser.normalizeArabic(rawQ) : rawQ.toLowerCase()) : '';
     var filtered = [];
     for (var i = 0; i < monthItems.length; i++) {
       var item = monthItems[i];
@@ -1527,7 +1656,8 @@
         }
       }
       if (q) {
-        var hay = ((item.note || '') + ' ' + item.category + ' ' + item.amount).toLowerCase();
+        var rawHay = (item.note || '') + ' ' + item.category + ' ' + item.amount;
+        var hay = (Parser && Parser.normalizeArabic) ? Parser.normalizeArabic(rawHay) : rawHay.toLowerCase();
         if (hay.indexOf(q) === -1) continue;
       }
       filtered.push(item);
@@ -1691,11 +1821,13 @@
           '</div>'
         : '';
 
+      var itemTint = safeColor(item.meta.tint, 'rgba(100,116,139,0.14)');
+      var itemColor = safeColor(item.meta.color);
       html +=
         '<button type="button" class="breakdown-item' + (isSel ? ' is-selected' : '') + '" data-cat="' + App.escapeHtml(item.category) + '">' +
           '<div class="breakdown-row-top">' +
             '<div class="breakdown-cat-info">' +
-              '<span class="cat-icon-badge" style="background:' + item.meta.tint + '; color:' + item.meta.color + ';">' + item.meta.icon + '</span>' +
+              '<span class="cat-icon-badge" style="background:' + itemTint + '; color:' + itemColor + ';">' + item.meta.icon + '</span>' +
               '<div>' +
                 '<span class="breakdown-cat-name">' + App.escapeHtml(item.meta.label) + '</span>' +
                 '<span class="breakdown-cat-count">(' + item.count + ')</span>' +
@@ -1708,7 +1840,7 @@
             '</div>' +
           '</div>' +
           '<div class="breakdown-bar-track">' +
-            '<div class="breakdown-bar-fill" style="width:' + Math.min(100, item.percentage) + '%; background:' + item.meta.color + ';"></div>' +
+            '<div class="breakdown-bar-fill" style="width:' + Math.min(100, item.percentage) + '%; background:' + itemColor + ';"></div>' +
           '</div>' +
           secondBarHtml +
         '</button>';
@@ -1931,17 +2063,19 @@
         ? '<strong class="expense-amount is-income"><span dir="ltr">+' + App.formatNumber(exp.amount) + '</span> ج.م</strong>'
         : '<strong class="expense-amount">' + App.formatEGP(exp.amount) + '</strong>';
 
+      var metaTint = safeColor(meta.tint, 'rgba(100,116,139,0.14)');
+      var metaColor = safeColor(meta.color);
       html +=
         '<div class="expense-item">' +
           '<div class="expense-main">' +
-            '<span class="cat-icon-badge" style="background:' + meta.tint + '; color:' + meta.color + ';" aria-hidden="true">' + meta.icon + '</span>' +
+            '<span class="cat-icon-badge" style="background:' + metaTint + '; color:' + metaColor + ';" aria-hidden="true">' + meta.icon + '</span>' +
             '<div class="expense-info">' +
               '<div class="expense-title-line">' +
                 '<span class="expense-note' + (hasNote ? '' : ' is-placeholder') + '">' + App.escapeHtml(displayTitle) + '</span>' +
                 recTagHtml +
               '</div>' +
               '<div class="expense-meta">' +
-                '<span class="expense-cat-pill" style="color:' + meta.color + ';">' + App.escapeHtml(meta.label) + '</span>' +
+                '<span class="expense-cat-pill" style="color:' + metaColor + ';">' + App.escapeHtml(meta.label) + '</span>' +
                 '<span>•</span>' +
                 '<span>' + App.escapeHtml(App.formatArabicDate(exp.date)) + '</span>' +
               '</div>' +
@@ -1974,8 +2108,12 @@
   }
 
   /* ---------- Reports Tab Rendering ---------- */
-  function setActiveView(viewName) {
-    ui.activeView = (viewName === 'reports') ? 'reports' : 'overview';
+  function setActiveView(viewName, fromPopstate) {
+    var nextView = (viewName === 'reports') ? 'reports' : 'overview';
+    if (nextView === 'reports' && ui.activeView !== 'reports' && !fromPopstate) {
+      ensureBackGuard();
+    }
+    ui.activeView = nextView;
     var isReports = ui.activeView === 'reports';
     $('overviewView').hidden = isReports;
     $('reportsView').hidden = !isReports;
@@ -2074,16 +2212,18 @@
       var exp = item.expense;
       var meta = item.meta;
       var title = (exp.note && exp.note.trim()) ? exp.note : meta.label;
+      var topTint = safeColor(meta.tint, 'rgba(100,116,139,0.14)');
+      var topColor = safeColor(meta.color);
       html +=
         '<div class="top-expense-row">' +
           '<div class="top-expense-head">' +
             '<div class="top-expense-left">' +
               '<span class="rank-badge' + (i === 0 ? ' rank-1' : '') + '">' + (i + 1) + '</span>' +
-              '<span class="cat-icon-badge" style="background:' + meta.tint + '; color:' + meta.color + ';" aria-hidden="true">' + meta.icon + '</span>' +
+              '<span class="cat-icon-badge" style="background:' + topTint + '; color:' + topColor + ';" aria-hidden="true">' + meta.icon + '</span>' +
               '<div class="expense-info">' +
                 '<span class="expense-note">' + App.escapeHtml(title) + '</span>' +
                 '<div class="expense-meta">' +
-                  '<span class="expense-cat-pill" style="color:' + meta.color + ';">' + App.escapeHtml(meta.label) + '</span>' +
+                  '<span class="expense-cat-pill" style="color:' + topColor + ';">' + App.escapeHtml(meta.label) + '</span>' +
                   '<span>•</span>' +
                   '<span>' + App.escapeHtml(App.formatArabicDate(exp.date)) + '</span>' +
                 '</div>' +
@@ -2095,7 +2235,7 @@
             '</div>' +
           '</div>' +
           '<div class="breakdown-bar-track">' +
-            '<div class="breakdown-bar-fill" style="width:' + Math.min(100, item.sharePct) + '%; background:' + meta.color + ';"></div>' +
+            '<div class="breakdown-bar-fill" style="width:' + Math.min(100, item.sharePct) + '%; background:' + topColor + ';"></div>' +
           '</div>' +
         '</div>';
     }
@@ -2168,7 +2308,7 @@
     for (var br = 0; br < budgetScopeRadios.length; br++) {
       budgetScopeRadios[br].addEventListener('change', function () {
         if (this.checked) {
-          renderCategoryBudgetInputs(this.value);
+          syncBudgetModalForScope(this.value);
         }
       });
     }
@@ -2350,6 +2490,22 @@
         openAddExpenseModal(false);
       }
     });
+
+    // Mobile hardware Back button: close top modal or return from Reports -> Overview
+    root.addEventListener('popstate', function () {
+      var openModals = document.querySelectorAll('.modal-backdrop:not([hidden])');
+      if (openModals.length > 0) {
+        closeModal(openModals[openModals.length - 1].id);
+        var remainingModals = document.querySelectorAll('.modal-backdrop:not([hidden])');
+        if (remainingModals.length > 0 || ui.activeView === 'reports') {
+          ensureBackGuard();
+        }
+        return;
+      }
+      if (ui.activeView === 'reports') {
+        setActiveView('overview', true);
+      }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -2371,7 +2527,7 @@
       });
       Backup.init();
     }
-    Store.ensureMonthRecurring(ui.selectedMonth);
+    Store.ensureRecurringUpTo(ui.selectedMonth);
     renderAll();
   });
 })(window);

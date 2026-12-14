@@ -246,19 +246,19 @@
   var CATEGORY_KEYWORDS = [
     {
       category: 'مواصلات',
-      phrases: ['سواق اوبر', 'كارت مترو', 'تذكره مترو', 'اشتراك مترو', 'تصليح عربيه', 'صيانه عربيه', 'غسيل عربيه'],
+      phrases: ['سواق اوبر', 'كارت مترو', 'تذكره مترو', 'اشتراك مترو', 'تصليح عربيه', 'صيانه عربيه', 'غسيل عربيه', 'زيت عربيه', 'زيت موتور', 'غيار زيت', 'تغيير زيت'],
       words: [
         'اوبر', 'كريم', 'ديدي', 'اندرايف', 'تاكسي', 'ميكروباص', 'مترو',
         'اتوبيس', 'مواصلات', 'بنزين', 'سولار', 'تفويله', 'تفويل', 'جراج',
-        'ركنه', 'زيت', 'كارته', 'قطار', 'قطر', 'توصيله', 'مشوار', 'موقف', 'توكتوك', 'توك توك'
+        'ركنه', 'كارته', 'قطار', 'قطر', 'توصيله', 'مشوار', 'موقف', 'توكتوك', 'توك توك'
       ]
     },
     {
       category: 'أكل',
-      phrases: ['سوبر ماركت', 'هايبر ماركت', 'اكل بيت', 'دليفري اكل', 'شاي بلبن', 'فول وطعميه', 'ايس كريم', 'زيت اكل', 'زيت طعام'],
+      phrases: ['سوبر ماركت', 'هايبر ماركت', 'اكل بيت', 'دليفري اكل', 'شاي بلبن', 'فول وطعميه', 'ايس كريم', 'زيت اكل', 'زيت طعام', 'ازازه ميه', 'ميه معدنيه', 'مياه معدنيه'],
       words: [
         'غدا', 'غداء', 'فطار', 'افطار', 'عشا', 'عشاء', 'اكل', 'قهوه',
-        'شاي', 'عصير', 'مطعم', 'سوبرماركت', 'هايبر', 'خضار',
+        'شاي', 'عصير', 'مطعم', 'سوبرماركت', 'هايبر', 'خضار', 'ميه', 'زيت',
         'فاكهه', 'لحمه', 'فراخ', 'سمك', 'عيش', 'فرن', 'مخبز', 'حلويات',
         'دليفري', 'طلبات', 'بيتزا', 'كشري', 'فول', 'طعميه', 'شاورما',
         'برجر', 'ساندوتش', 'سناكس', 'بقاله', 'نسكافيه', 'كابتشينو', 'لاتيه',
@@ -381,10 +381,31 @@
     return null;
   }
 
+  /* ---------- Water-Context Guard ("مية" = water vs 100) ---------- */
+  var WATER_BEFORE_WORDS = {
+    'فاتوره': true, 'ازازه': true, 'زجاجه': true, 'قاروره': true,
+    'كوبايه': true, 'فلتر': true, 'جالون': true, 'كارتونه': true,
+    'صندوق': true, 'شرب': true, 'ماتور': true, 'عداد': true
+  };
+  var WATER_AFTER_WORDS = {
+    'معدنيه': true, 'ساقعه': true, 'غازيه': true, 'فواره': true, 'شرب': true
+  };
+
+  function isWaterWordToken(tokens, idx) {
+    var norm = tokens[idx] ? tokens[idx].norm : '';
+    if (norm !== 'ميه') return false;
+    var prev = idx > 0 ? tokens[idx - 1] : null;
+    var next = idx + 1 < tokens.length ? tokens[idx + 1] : null;
+    if (prev && (WATER_BEFORE_WORDS[prev.norm] || WATER_BEFORE_WORDS[prev.stem])) return true;
+    if (next && (WATER_AFTER_WORDS[next.norm] || WATER_AFTER_WORDS[next.stem])) return true;
+    return false;
+  }
+
   /* ---------- Parse Contiguous Spoken / Numeric Phrase Starting at startIdx ---------- */
   function parseNumberPhraseAt(tokens, startIdx, consumed) {
     var i = startIdx;
     if (consumed[i]) return null;
+    if (isWaterWordToken(tokens, i)) return null;
 
     var first = classifyNumberToken(tokens[i].norm);
     if (!first) return null;
@@ -396,6 +417,7 @@
     var lastScale = 1;
     var hasDigits = false;
     var hasAnyValue = false;
+    var hasPriceMarker = Boolean(first.hasBa || first.hasCurrencySuffix || (startIdx > 0 && !consumed[startIdx - 1] && tokens[startIdx - 1].norm === 'ب'));
     var lastConsumed = -1;
     var phraseWords = 0;
     var startedWithFraction = false;
@@ -406,15 +428,22 @@
       // Standalone "و" connector between number words
       if (tkNorm === 'و') {
         if (!hasAnyValue) break;
-        if (i + 1 < tokens.length && !consumed[i + 1] && classifyNumberToken(tokens[i + 1].norm)) {
+        if (i + 1 < tokens.length && !consumed[i + 1] && !isWaterWordToken(tokens, i + 1) && classifyNumberToken(tokens[i + 1].norm)) {
           i++;
           continue;
         }
         break;
       }
 
+      if (isWaterWordToken(tokens, i)) break;
+
       var info = classifyNumberToken(tkNorm);
       if (!info) break;
+
+      // Never fuse an explicit price preposition ("بخمسة", "ب150") onto a preceding word like "مية"
+      if (hasAnyValue && info.hasBa) {
+        break;
+      }
 
       // Reject second unrelated number unless connected properly (e.g., avoid fusing "150 200" unless spoken/unit)
       if (hasAnyValue && info.kind === 'digits' && !info.hasWaw && tokens[i - 1].norm !== 'و') {
@@ -427,6 +456,10 @@
           (startedWithFraction && (info.kind === 'thousand' || info.kind === 'hundred' || info.kind === 'million')) ||
           (lastScale >= 100 && (info.kind === 'unit' || info.kind === 'teen' || info.kind === 'ten' || info.kind === 'hundred'));
         if (!allowDirect) break;
+      }
+
+      if (info.hasCurrencySuffix) {
+        hasPriceMarker = true;
       }
 
       if (info.kind === 'digits') {
@@ -538,11 +571,16 @@
       return null;
     }
 
+    if (lastConsumed + 1 < tokens.length && !consumed[lastConsumed + 1] && CURRENCY_WORDS[tokens[lastConsumed + 1].norm]) {
+      hasPriceMarker = true;
+    }
+
     return {
       value: finalVal,
       start: startIdx,
       end: lastConsumed,
       hasDigits: hasDigits,
+      hasPriceMarker: hasPriceMarker,
       words: phraseWords
     };
   }
@@ -566,18 +604,22 @@
 
     if (candidates.length === 0) return null;
 
-    // Prefer digit candidates first; among spoken candidates prefer multi-word or larger compound phrases
+    // Prefer digit candidates first, then explicit price markers ("بـ" / currency), then multi-word phrases
     var best = candidates[0];
     for (var c = 1; c < candidates.length; c++) {
       var cur = candidates[c];
       if (cur.hasDigits && !best.hasDigits) {
         best = cur;
       } else if (cur.hasDigits === best.hasDigits) {
-        if (cur.words > best.words) {
+        if (cur.hasPriceMarker && !best.hasPriceMarker) {
           best = cur;
-        } else if (cur.words === best.words && best.value <= 2 && cur.value > 2) {
-          // Avoid picking "واحد" (e.g. "واحد شاي خمسين") over actual price "خمسين"
-          best = cur;
+        } else if (cur.hasPriceMarker === best.hasPriceMarker) {
+          if (cur.words > best.words) {
+            best = cur;
+          } else if (cur.words === best.words && best.value <= 2 && cur.value > 2) {
+            // Avoid picking "واحد" (e.g. "واحد شاي خمسين") over actual price "خمسين"
+            best = cur;
+          }
         }
       }
     }
@@ -736,6 +778,10 @@
     };
   }
 
+  var SELL_L_OBJECTS = {
+    'لاب': true, 'لابتوب': true, 'لعبه': true, 'لمبه': true, 'لوحه': true, 'لحمه': true, 'لبس': true
+  };
+
   /* ---------- Filler & Income Verbs Removal ---------- */
   function extractVerbs(tokens, consumed) {
     var hasExpenseVerb = false;
@@ -746,6 +792,17 @@
     for (var i = 0; i < tokens.length; i++) {
       if (consumed[i]) continue;
       var w = tokens[i].norm;
+      if (w === 'بعت') {
+        var nextTk = (i + 1 < tokens.length && !consumed[i + 1]) ? tokens[i + 1].norm : '';
+        var isTransferSend =
+          nextTk === 'فلوس' || nextTk === 'تحويل' || nextTk === 'انستاباي' ||
+          nextTk === 'ل' || nextTk === 'الي' || nextTk === 'علي' ||
+          (nextTk.length >= 3 && nextTk.charAt(0) === 'ل' && !SELL_L_OBJECTS[nextTk]);
+        if (isTransferSend) {
+          hasExpenseVerb = true;
+          continue;
+        }
+      }
       if (INCOME_VERBS[w]) {
         hasIncomeVerb = true;
         if (SELL_VERBS[w]) hasSellVerb = true;
@@ -786,7 +843,7 @@
     return words.join(' ').trim().slice(0, 120);
   }
 
-  /* ---------- Category Detection (Keywords -> History -> Purchase Verb -> أخرى) ---------- */
+  /* ---------- Category Detection (Custom -> Keywords -> History -> Purchase Verb -> أخرى) ---------- */
   function extractMeaningfulStems(text) {
     var tks = tokenize(text);
     var stems = [];
@@ -814,12 +871,20 @@
     for (var t = 0; t < tks.length; t++) {
       var n = tks[t].norm;
       var st = tks[t].stem;
-      if (INCOME_KEYWORDS[n]) {
-        return { matched: true, category: INCOME_KEYWORDS[n] };
+      var matchedCat = INCOME_KEYWORDS[n] || INCOME_KEYWORDS[st] || null;
+      if (!matchedCat) continue;
+
+      // "هدية لأمي" / "هدية لصاحبي" / "هدية عيد ميلاد" is an outgoing gift (expense), not income
+      if (n === 'هديه' || st === 'هديه') {
+        var nextW = (t + 1 < tks.length) ? tks[t + 1].norm : '';
+        if (
+          nextW === 'ل' || nextW === 'الي' || nextW === 'عشان' || nextW === 'عيد' ||
+          (nextW.length >= 3 && nextW.charAt(0) === 'ل')
+        ) {
+          continue;
+        }
       }
-      if (INCOME_KEYWORDS[st]) {
-        return { matched: true, category: INCOME_KEYWORDS[st] };
-      }
+      return { matched: true, category: matchedCat };
     }
     return { matched: false, category: null };
   }
@@ -860,9 +925,29 @@
   function detectCategory(noteText, history, hasPurchaseVerb) {
     var normNote = normalizeArabic(noteText || '');
     var tks = tokenize(noteText || '');
+    var paddedNote = ' ' + normNote.replace(/\s+/g, ' ').trim() + ' ';
+
+    // 0. Check user custom category names first (exact phrase or stemmed word match)
+    if (typeof App.getAllExpenseCategories === 'function') {
+      var allCats = App.getAllExpenseCategories();
+      for (var cc = 0; cc < allCats.length; cc++) {
+        var cObj = allCats[cc];
+        if (!cObj || !cObj.id || (App.CATEGORY_MAP && App.CATEGORY_MAP[cObj.id])) continue;
+        var normLabel = stripOuterPunct(normalizeArabic(cObj.label || cObj.id)).replace(/\s+/g, ' ').trim();
+        if (!normLabel) continue;
+        if (paddedNote.indexOf(' ' + normLabel + ' ') !== -1) {
+          return { category: cObj.id, source: 'custom' };
+        }
+        var labelStem = stemWord(normLabel);
+        for (var ct = 0; ct < tks.length; ct++) {
+          if (tks[ct].norm === normLabel || (labelStem && (tks[ct].stem === labelStem || tks[ct].norm === labelStem))) {
+            return { category: cObj.id, source: 'custom' };
+          }
+        }
+      }
+    }
 
     // 1. Check multi-word phrases first on whole-word boundaries (prevents "اشتراك نت" matching "اشتراك نتفليكس")
-    var paddedNote = ' ' + normNote.replace(/\s+/g, ' ').trim() + ' ';
     for (var r = 0; r < CATEGORY_KEYWORDS.length; r++) {
       var rule = CATEGORY_KEYWORDS[r];
       for (var p = 0; p < rule.phrases.length; p++) {

@@ -674,11 +674,11 @@
           <div class="data-action-top">
             <div class="data-action-text">
               <h4>ترتيب بطاقات الشاشة الرئيسية</h4>
-              <p>طلّع أو نزّل أي بطاقة عشان ترتب الشاشة الرئيسية على مزاجك.</p>
+              <p>اسحب أي بطاقة لفوق أو لتحت عشان ترتب الشاشة الرئيسية على مزاجك.</p>
             </div>
             <button type="button" class="link-btn" id="btnResetLayoutOrder" aria-label="رجوع للترتيب الافتراضي">رجوع للافتراضي</button>
           </div>
-          <div id="layoutOrderList" class="layout-order-list" aria-live="polite"></div>
+          <div id="layoutOrderList" class="layout-order-list" role="list" aria-live="polite"></div>
         </div>
 
         <div class="data-action-card danger-card">
@@ -747,7 +747,18 @@
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        var reloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadController || reloading) return;
+          reloading = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          if (reg && typeof reg.update === 'function') {
+            reg.update().catch(function () {});
+          }
+        }).catch(function () {});
       });
     }
   </script>

@@ -60,8 +60,8 @@
       var cleanLabel = rawLabel.trim().slice(0, 32);
       if (!cleanLabel || App.CATEGORY_MAP[cleanLabel] || seen[cleanLabel]) continue;
       var pal = App.CUSTOM_CATEGORY_PALETTE[out.length % App.CUSTOM_CATEGORY_PALETTE.length];
-      var color = (typeof item.color === 'string' && item.color.trim()) ? item.color.trim() : pal.color;
-      var tint = (typeof item.tint === 'string' && item.tint.trim()) ? item.tint.trim() : pal.tint;
+      var color = (typeof item.color === 'string' && App.isSafeCssColor(item.color)) ? item.color.trim() : pal.color;
+      var tint = (typeof item.tint === 'string' && App.isSafeCssColor(item.tint)) ? item.tint.trim() : pal.tint;
       seen[cleanLabel] = true;
       out.push({
         id: cleanLabel,
@@ -557,19 +557,18 @@
     return [App.clampDayToMonth(monthKey, mDay)];
   }
 
-  function ensureMonthRecurring(monthKey) {
-    if (!App.isValidMonthKey(monthKey)) return 0;
-    // Never generate or persist recurring items for future months while browsing
-    var currentMonth = App.getCurrentMonthKey();
-    if (monthKey > currentMonth) return 0;
-
+  function materializeMonthRecurringInternal(monthKey, todayISO) {
     var created = 0;
 
     for (var r = 0; r < state.recurringRules.length; r++) {
       var rule = state.recurringRules[r];
+      if (rule.startMonth && monthKey < rule.startMonth) continue;
+      if (rule.endMonth && monthKey > rule.endMonth) continue;
+
       var occurrences = getRuleOccurrenceDatesInMonth(rule, monthKey);
       for (var o = 0; o < occurrences.length; o++) {
         var occDate = occurrences[o];
+        if (occDate > todayISO) continue;
         if (rule.startDate && occDate < rule.startDate) continue;
         if (rule.endDate && occDate > rule.endDate) continue;
 
@@ -602,10 +601,81 @@
       }
     }
 
-    if (created > 0) {
-      if (!saveToStorage()) return 0;
-    }
     return created;
+  }
+
+  function ensureRecurringUpTo(targetMonthKey) {
+    if (state.recurringRules.length === 0) return { totalCreated: 0, targetCreated: 0 };
+    var currentMonth = App.getCurrentMonthKey();
+    var todayISO = App.getLocalTodayISO();
+    var capMonth = (targetMonthKey && App.isValidMonthKey(targetMonthKey) && targetMonthKey < currentMonth)
+      ? targetMonthKey
+      : currentMonth;
+
+    var earliestMonth = null;
+    for (var r = 0; r < state.recurringRules.length; r++) {
+      var sm = state.recurringRules[r].startMonth;
+      if (sm && App.isValidMonthKey(sm) && sm <= capMonth) {
+        if (!earliestMonth || sm < earliestMonth) {
+          earliestMonth = sm;
+        }
+      }
+    }
+    if (!earliestMonth) return { totalCreated: 0, targetCreated: 0 };
+
+    // Safety cap: at most 240 months (20 years) lookback
+    var minAllowedMonth = App.shiftMonthKey(capMonth, -240);
+    if (earliestMonth < minAllowedMonth) earliestMonth = minAllowedMonth;
+
+    var totalCreated = 0;
+    var targetCreated = 0;
+    var mk = earliestMonth;
+    var guard = 0;
+    while (mk <= capMonth && guard < 245) {
+      var cnt = materializeMonthRecurringInternal(mk, todayISO);
+      totalCreated += cnt;
+      if (mk === targetMonthKey) targetCreated += cnt;
+      mk = App.shiftMonthKey(mk, 1);
+      guard++;
+    }
+
+    if (totalCreated > 0) {
+      if (!saveToStorage()) return { totalCreated: 0, targetCreated: 0 };
+    }
+    return { totalCreated: totalCreated, targetCreated: targetCreated };
+  }
+
+  function ensureMonthRecurring(monthKey) {
+    if (!App.isValidMonthKey(monthKey)) return 0;
+    // Never generate or persist recurring items for future months while browsing
+    var currentMonth = App.getCurrentMonthKey();
+    if (monthKey > currentMonth) return 0;
+    var res = ensureRecurringUpTo(monthKey);
+    return res.targetCreated;
+  }
+
+  function alignFirstRecurringDate(isoDate, sched) {
+    if (!App.isValidISODate(isoDate) || !sched) return isoDate;
+    if (sched.frequency === 'weekly' && typeof sched.weekday === 'number') {
+      var curWd = App.getWeekdayFromISO(isoDate);
+      if (curWd !== sched.weekday) {
+        var delta = (sched.weekday - curWd + 7) % 7;
+        return App.shiftDaysISO(isoDate, delta);
+      }
+      return isoDate;
+    }
+    if (sched.frequency === 'yearly' && sched.monthOfYear && sched.dayOfMonth) {
+      var yr = isoDate.slice(0, 4);
+      var targetYM = yr + '-' + App.pad2(sched.monthOfYear);
+      return App.clampDayToMonth(targetYM, sched.dayOfMonth);
+    }
+    if (sched.frequency === 'monthly' && sched.dayOfMonth) {
+      var curDom = Number(isoDate.slice(8, 10));
+      if (curDom !== sched.dayOfMonth) {
+        return App.clampDayToMonth(isoDate.slice(0, 7), sched.dayOfMonth);
+      }
+    }
+    return isoDate;
   }
 
   function buildRuleScheduleFields(input, isoDate) {
@@ -660,9 +730,11 @@
     var note = String(input.note || '').trim().slice(0, 120);
     var isRecurring = Boolean(input.isRecurring);
     var recurringRuleId = null;
+    var effectiveDate = input.date;
 
     if (isRecurring) {
       var sched = buildRuleScheduleFields(input, input.date);
+      effectiveDate = alignFirstRecurringDate(input.date, sched);
       var rule = {
         id: App.createId('rec'),
         amount: amount,
@@ -674,9 +746,9 @@
         dayOfMonth: sched.dayOfMonth,
         monthOfYear: sched.monthOfYear,
         weekday: sched.weekday,
-        startDate: input.date,
+        startDate: effectiveDate,
         endDate: null,
-        startMonth: input.date.slice(0, 7),
+        startMonth: effectiveDate.slice(0, 7),
         endMonth: null
       };
       state.recurringRules.push(rule);
@@ -687,7 +759,7 @@
       id: App.createId('exp'),
       amount: amount,
       category: category,
-      date: input.date,
+      date: effectiveDate,
       note: note,
       type: type,
       isRecurring: isRecurring,
@@ -744,6 +816,11 @@
       var rIdx = findRuleIndex(existing.recurringRuleId);
       if (rIdx !== -1) {
         var rule = state.recurringRules[rIdx];
+        var prevFreq = rule.frequency || 'monthly';
+        var prevDom = rule.dayOfMonth;
+        var prevMoy = rule.monthOfYear;
+        var prevWd = rule.weekday;
+
         var nextInput = {
           frequency: input.frequency || rule.frequency || 'monthly',
           dayOfMonth: (input.dayOfMonth !== undefined) ? input.dayOfMonth : ((input.date !== oldDate) ? Number(input.date.slice(8, 10)) : rule.dayOfMonth),
@@ -767,16 +844,33 @@
           rule.endDate = null;
           rule.endMonth = null;
         }
-        // Keep any already-materialized future instances aligned with updated recurring rule
-        for (var f = 0; f < state.expenses.length; f++) {
-          var fut = state.expenses[f];
-          if (fut.id !== existing.id && fut.recurringRuleId === existing.recurringRuleId && fut.date > input.date) {
-            fut.type = type;
-            fut.amount = amount;
-            fut.category = category;
-            fut.note = note;
-            if (rule.frequency === 'monthly' && rule.dayOfMonth) {
-              fut.date = App.clampDayToMonth(fut.date.slice(0, 7), rule.dayOfMonth);
+
+        var scheduleChanged =
+          rule.frequency !== prevFreq ||
+          rule.dayOfMonth !== prevDom ||
+          rule.monthOfYear !== prevMoy ||
+          rule.weekday !== prevWd;
+
+        if (scheduleChanged) {
+          // Drop stale materialized future rows so ensureRecurringUpTo regenerates exact new dates without duplicates
+          var cleanedFuture = [];
+          for (var cf = 0; cf < state.expenses.length; cf++) {
+            var cand = state.expenses[cf];
+            if (cand.id !== existing.id && cand.recurringRuleId === existing.recurringRuleId && cand.date > input.date) {
+              continue;
+            }
+            cleanedFuture.push(cand);
+          }
+          state.expenses = cleanedFuture;
+        } else {
+          // Keep any already-materialized future instances aligned with updated recurring rule metadata
+          for (var f = 0; f < state.expenses.length; f++) {
+            var fut = state.expenses[f];
+            if (fut.id !== existing.id && fut.recurringRuleId === existing.recurringRuleId && fut.date > input.date) {
+              fut.type = type;
+              fut.amount = amount;
+              fut.category = category;
+              fut.note = note;
             }
           }
         }
@@ -918,9 +1012,12 @@
 
   function getActiveRecurringRules(monthKey) {
     var out = [];
-    var monthStart = (monthKey && App.isValidMonthKey(monthKey)) ? (monthKey + '-01') : null;
+    var validMonth = Boolean(monthKey && App.isValidMonthKey(monthKey));
+    var monthStart = validMonth ? (monthKey + '-01') : null;
+    var monthEnd = validMonth ? App.getLastDayOfMonthISO(monthKey) : null;
     for (var i = 0; i < state.recurringRules.length; i++) {
       var r = state.recurringRules[i];
+      if (monthEnd && r.startDate && r.startDate > monthEnd) continue;
       if (!r.endDate || !monthStart || r.endDate >= monthStart) {
         out.push(r);
       }
@@ -983,7 +1080,7 @@
   }
 
   function getBalanceData(monthKey) {
-    ensureMonthRecurring(monthKey);
+    ensureRecurringUpTo(monthKey);
     var lastDay = App.getLastDayOfMonthISO(monthKey);
     var incomeMonth = 0;
     var expenseMonth = 0;
@@ -1198,6 +1295,15 @@
       return { amount: state.defaultBudget, scope: 'default' };
     }
     return { amount: null, scope: 'none' };
+  }
+
+  function getBudgetForScope(scope, monthKey) {
+    if (scope === 'month') {
+      return (monthKey && state.monthlyBudgets && state.monthlyBudgets[monthKey] > 0)
+        ? state.monthlyBudgets[monthKey]
+        : null;
+    }
+    return (state.defaultBudget && state.defaultBudget > 0) ? state.defaultBudget : null;
   }
 
   function setBudget(amount, scope, monthKey) {
@@ -1761,6 +1867,7 @@
     onSaveError: onSaveError,
     onDataMutated: onDataMutated,
     wasLastSaveOk: wasLastSaveOk,
+    ensureRecurringUpTo: ensureRecurringUpTo,
     ensureMonthRecurring: ensureMonthRecurring,
     addExpense: addExpense,
     updateExpense: updateExpense,
@@ -1785,6 +1892,7 @@
     deleteCustomCategory: deleteCustomCategory,
     toggleHideCategory: toggleHideCategory,
     getBudgetForMonth: getBudgetForMonth,
+    getBudgetForScope: getBudgetForScope,
     setBudget: setBudget,
     removeBudget: removeBudget,
     getCategoryBudgetForMonth: getCategoryBudgetForMonth,

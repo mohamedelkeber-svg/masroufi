@@ -1,5 +1,5 @@
 // Bump this number on every update, or phones keep the old version
-var CACHE_NAME = 'masroufi-cache-v4';
+var CACHE_NAME = 'masroufi-cache-v5';
 
 var CORE_ASSETS = [
   './',
@@ -61,7 +61,7 @@ self.addEventListener('fetch', function (event) {
   if (isNetworkFirst) {
     // Network-first for HTML, JS, and CSS so phones get updates on the next open
     event.respondWith(
-      fetch(req).then(function (networkRes) {
+      fetch(req, { cache: 'no-cache' }).then(function (networkRes) {
         if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
           var copy = networkRes.clone();
           caches.open(CACHE_NAME).then(function (cache) {
@@ -73,9 +73,11 @@ self.addEventListener('fetch', function (event) {
         return caches.match(req).then(function (cached) {
           if (cached) return cached;
           if (req.mode === 'navigate') {
-            return caches.match('./index.html');
+            return caches.match('./index.html').then(function (fallbackPage) {
+              return fallbackPage || new Response('Offline', { status: 503, statusText: 'Offline' });
+            });
           }
-          return undefined;
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
         });
       })
     );
